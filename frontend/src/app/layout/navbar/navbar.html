@@ -18,6 +18,7 @@
       </a>
       @if (auth.initialized()) {
         @if (auth.isAuthenticated()) {
+          <a routerLink="/collections" routerLinkActive="is-active" ariaCurrentWhenActive="page">Collections</a>
           @if (auth.currentUser()?.roles?.includes('Admin')) {
             <a routerLink="/admin" routerLinkActive="is-active" ariaCurrentWhenActive="page">Admin</a>
           }

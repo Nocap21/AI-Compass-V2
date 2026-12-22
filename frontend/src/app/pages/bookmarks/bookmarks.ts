@@ -1,14 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { catchError, from, map, mergeMap, of, Subject, switchMap, throwError, toArray } from 'rxjs';
+import { AuthService } from '../../auth/auth.service';
 import type { ToolDetail } from '../../models/tool-detail';
 import { AiToolService } from '../../services/ai-tool.service';
 import { ToolBookmarkService } from '../../services/tool-bookmark.service';
 
-type BookmarkEntry = { slug: string; tool: ToolDetail } | { slug: string; unavailable: true };
-type IndexedBookmarkEntry = { index: number; entry: BookmarkEntry };
+type BookmarkToolCard = Pick<
+  ToolDetail,
+  'id' | 'name' | 'slug' | 'shortDescription' | 'officialUrl' | 'logoUrl' | 'category'
+>;
+type BookmarkEntry = { slug: string; tool: BookmarkToolCard } | { slug: string; unavailable: true };
 type BookmarkLoadResult = { entries: BookmarkEntry[] } | { error: true };
 
 @Component({
@@ -18,24 +22,35 @@ type BookmarkLoadResult = { entries: BookmarkEntry[] } | { error: true };
   templateUrl: './bookmarks.html',
 })
 export class Bookmarks implements OnInit {
+  readonly auth = inject(AuthService);
   readonly bookmarks = inject(ToolBookmarkService);
   private readonly aiToolService = inject(AiToolService);
-  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly loadRequests$ = new Subject<string[]>();
 
-  entries: BookmarkEntry[] = [];
-  loading = false;
-  error = false;
+  private readonly anonymousEntries = signal<BookmarkEntry[]>([]);
+  private readonly anonymousLoading = signal(false);
+  private readonly anonymousError = signal(false);
+
+  readonly entries = computed<BookmarkEntry[]>(() =>
+    this.auth.isAuthenticated()
+      ? this.bookmarks.serverItems().map((item) => ({ slug: item.slug, tool: item }))
+      : this.anonymousEntries(),
+  );
+  readonly loading = computed(() =>
+    this.auth.isAuthenticated() ? this.bookmarks.loading() : this.anonymousLoading(),
+  );
+  readonly error = computed(() =>
+    this.auth.isAuthenticated() ? this.bookmarks.error() : this.anonymousError(),
+  );
 
   ngOnInit(): void {
     this.loadRequests$
       .pipe(
         switchMap((slugs) => {
-          this.entries = [];
-          this.loading = slugs.length > 0;
-          this.error = false;
-          this.changeDetector.markForCheck();
+          this.anonymousEntries.set([]);
+          this.anonymousLoading.set(slugs.length > 0);
+          this.anonymousError.set(false);
           if (slugs.length === 0) return of({ entries: [] } as BookmarkLoadResult);
 
           return from(slugs).pipe(
@@ -58,36 +73,48 @@ export class Bookmarks implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((result) => {
-        this.loading = false;
+        this.anonymousLoading.set(false);
         if ('entries' in result) {
-          this.entries = result.entries;
-          this.error = false;
+          this.anonymousEntries.set(result.entries);
+          this.anonymousError.set(false);
         } else {
-          this.entries = [];
-          this.error = true;
+          this.anonymousEntries.set([]);
+          this.anonymousError.set(true);
         }
-        this.changeDetector.markForCheck();
       });
 
-    this.loadRequests$.next(this.bookmarks.getBookmarkedSlugs());
+    if (!this.auth.isAuthenticated()) {
+      this.loadRequests$.next(this.bookmarks.getBookmarkedSlugs());
+    }
   }
 
   remove(slug: string): void {
     this.bookmarks.remove(slug);
-    this.entries = this.entries.filter((entry) => entry.slug !== slug);
-    this.changeDetector.markForCheck();
+    if (!this.auth.isAuthenticated()) {
+      this.anonymousEntries.update((items) => items.filter((entry) => entry.slug !== slug));
+    }
   }
 
   clearAll(): void {
     this.bookmarks.clear();
-    this.loadRequests$.next([]);
+    if (!this.auth.isAuthenticated()) {
+      this.loadRequests$.next([]);
+    }
   }
 
   retry(): void {
-    this.loadRequests$.next(this.bookmarks.getBookmarkedSlugs());
+    if (this.auth.isAuthenticated()) {
+      void this.bookmarks.reloadServerBookmarks();
+    } else {
+      this.loadRequests$.next(this.bookmarks.getBookmarkedSlugs());
+    }
   }
 
-  isAvailable(entry: BookmarkEntry): entry is { slug: string; tool: ToolDetail } {
+  retrySync(): void {
+    void this.bookmarks.retryMigration();
+  }
+
+  isAvailable(entry: BookmarkEntry): entry is { slug: string; tool: BookmarkToolCard } {
     return 'tool' in entry;
   }
 }

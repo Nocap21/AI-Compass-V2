@@ -1,5 +1,7 @@
 .bookmarks-page { width: min(100% - 3rem, 1120px); margin: 0 auto; padding: 3rem 0 5rem; color: var(--color-text); }
-.back-link { display: inline-flex; margin-bottom: 1.25rem; color: var(--color-muted); font-size: 0.9rem; font-weight: 650; text-decoration: none; }
+.top-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.25rem; }
+.back-link { display: inline-flex; color: var(--color-muted); font-size: 0.9rem; font-weight: 650; text-decoration: none; }
+.sync-warning { margin-bottom: 1.5rem; border-color: #eab308; background: #fefce8; color: #713f12; }
 .back-link:hover { color: var(--color-primary); }
 .back-link:focus-visible,
 .clear-button:focus-visible,

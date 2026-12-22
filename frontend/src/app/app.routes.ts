@@ -8,7 +8,9 @@ import { AiToolDetails } from './pages/ai-tool-details/ai-tool-details';
 import { Signup } from './pages/signup/signup';
 import { ToolComparison } from './pages/tool-comparison/tool-comparison';
 import { Bookmarks } from './pages/bookmarks/bookmarks';
-import { adminGuard } from './auth/auth.guard';
+import { Collections } from './pages/collections/collections';
+import { CollectionDetails } from './pages/collection-details/collection-details';
+import { adminGuard, authGuard } from './auth/auth.guard';
 import { AdminDashboard } from './pages/admin-dashboard/admin-dashboard';
 import { AdminTools } from './pages/admin-tools/admin-tools';
 import { AdminCategories } from './pages/admin-categories/admin-categories';
@@ -39,6 +41,16 @@ export const routes: Routes = [
       {
         path: 'bookmarks',
         component: Bookmarks,
+      },
+      {
+        path: 'collections/:id',
+        component: CollectionDetails,
+        canActivate: [authGuard],
+      },
+      {
+        path: 'collections',
+        component: Collections,
+        canActivate: [authGuard],
       },
       {
         path: 'compare',

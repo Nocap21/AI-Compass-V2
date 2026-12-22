@@ -208,6 +208,36 @@ namespace AICompass.Api.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("AICompass.Api.Models.Bookmark", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AiToolId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AiToolId")
+                        .HasDatabaseName("IX_Bookmarks_AiToolId");
+
+                    b.HasIndex("UserId", "AiToolId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Bookmarks_UserId_AiToolId");
+
+                    b.ToTable("Bookmarks", (string)null);
+                });
+
             modelBuilder.Entity("AICompass.Api.Models.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -251,6 +281,73 @@ namespace AICompass.Api.Data.Migrations
                         .HasDatabaseName("UX_Categories_Slug");
 
                     b.ToTable("Categories", (string)null);
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.Collection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_Collections_UserId");
+
+                    b.ToTable("Collections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Collections_UpdatedAtAfterCreated", "[UpdatedAt] >= [CreatedAt]");
+                        });
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.CollectionItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("AiToolId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollectionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AiToolId")
+                        .HasDatabaseName("IX_CollectionItems_AiToolId");
+
+                    b.HasIndex("CollectionId", "AiToolId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CollectionItems_CollectionId_AiToolId");
+
+                    b.ToTable("CollectionItems", (string)null);
                 });
 
             modelBuilder.Entity("AICompass.Api.Models.EmailOutboxMessage", b =>
@@ -600,6 +697,55 @@ namespace AICompass.Api.Data.Migrations
                     b.Navigation("Source");
                 });
 
+            modelBuilder.Entity("AICompass.Api.Models.Bookmark", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.AiTool", "AiTool")
+                        .WithMany()
+                        .HasForeignKey("AiToolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AICompass.Api.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AiTool");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.Collection", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.CollectionItem", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.AiTool", "AiTool")
+                        .WithMany()
+                        .HasForeignKey("AiToolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AICompass.Api.Models.Collection", "Collection")
+                        .WithMany("Items")
+                        .HasForeignKey("CollectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AiTool");
+
+                    b.Navigation("Collection");
+                });
+
             modelBuilder.Entity("AICompass.Api.Models.RefreshToken", b =>
                 {
                     b.HasOne("AICompass.Api.Models.RefreshToken", "ReplacedByToken")
@@ -672,6 +818,11 @@ namespace AICompass.Api.Data.Migrations
             modelBuilder.Entity("AICompass.Api.Models.Category", b =>
                 {
                     b.Navigation("AiTools");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.Collection", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("AICompass.Api.Models.ToolSource", b =>

@@ -1,0 +1,114 @@
+<section class="collection-details-page" aria-labelledby="collection-title">
+  <a class="back-link" routerLink="/collections">← Back to collections</a>
+
+  @if (loading) {
+    <p class="state-panel" role="status">Loading collection…</p>
+  } @else if (notFound) {
+    <div class="state-panel" role="status">
+      <h1>Collection not found</h1>
+      <p>This collection does not exist or you do not have access to it.</p>
+      <a class="primary-button" routerLink="/collections">Back to collections</a>
+    </div>
+  } @else if (error || !collection) {
+    <div class="state-panel" role="alert">
+      <p>This collection could not be loaded right now.</p>
+      <button class="primary-button" type="button" (click)="retry()">Retry</button>
+    </div>
+  } @else {
+    <header class="page-heading">
+      @if (editing()) {
+        <form class="edit-form" [formGroup]="editForm" (ngSubmit)="submitEdit()">
+          <div class="form-field">
+            <label for="detail-edit-name">Name</label>
+            <input id="detail-edit-name" type="text" formControlName="name" maxlength="120" />
+          </div>
+          <div class="form-field">
+            <label for="detail-edit-desc">Description</label>
+            <textarea id="detail-edit-desc" formControlName="description" maxlength="1000" rows="2"></textarea>
+          </div>
+          @if (editError()) {
+            <p class="field-error" role="alert">{{ editError() }}</p>
+          }
+          <div class="header-actions">
+            <button class="primary-button" type="submit" [disabled]="saving()">
+              {{ saving() ? 'Saving…' : 'Save changes' }}
+            </button>
+            <button class="secondary-button" type="button" (click)="cancelEdit()">Cancel</button>
+          </div>
+        </form>
+      } @else {
+        <div>
+          <span class="eyebrow">COLLECTION · {{ collection.itemCount }} TOOL{{ collection.itemCount === 1 ? '' : 'S' }}</span>
+          <h1 id="collection-title">{{ collection.name }}</h1>
+          @if (collection.description) {
+            <p class="description">{{ collection.description }}</p>
+          }
+        </div>
+        <div class="header-actions">
+          <button class="secondary-button" type="button" (click)="startEdit()">Rename</button>
+          <button class="danger-outline-button" type="button" (click)="requestDelete()">Delete collection</button>
+        </div>
+      }
+    </header>
+
+    @if (confirmingDelete()) {
+      <div class="confirm-delete" role="alertdialog" aria-label="Confirm delete collection">
+        <p>Delete "{{ collection.name }}"? Your bookmarks and AI tools will remain intact.</p>
+        <div class="header-actions">
+          <button class="danger-button" type="button" [disabled]="deleting()" (click)="confirmDelete()">
+            {{ deleting() ? 'Deleting…' : 'Confirm delete' }}
+          </button>
+          <button class="secondary-button" type="button" (click)="cancelDelete()">Cancel</button>
+        </div>
+      </div>
+    }
+
+    @if (actionError()) {
+      <p class="error-banner" role="alert">{{ actionError() }}</p>
+    }
+
+    @if (collection.items.length === 0) {
+      <div class="state-panel empty-state">
+        <h2>No tools in this collection yet</h2>
+        <p>Open any AI tool in the catalog to add it to "{{ collection.name }}".</p>
+        <a class="primary-button" routerLink="/ai-tools">Explore AI tools</a>
+      </div>
+    } @else {
+      <div class="tool-grid">
+        @for (item of collection.items; track item.slug) {
+          <article class="tool-card">
+            <div class="card-heading">
+              @if (item.logoUrl?.trim()) {
+                <img class="tool-logo" [src]="item.logoUrl" [alt]="item.name + ' logo'" />
+              } @else {
+                <span class="tool-mark" aria-hidden="true">{{ item.name.charAt(0) }}</span>
+              }
+              @if (item.category?.name?.trim()) {
+                <span class="tool-category">{{ item.category?.name }}</span>
+              }
+            </div>
+            <h2>{{ item.name }}</h2>
+            <p class="short-description">{{ item.shortDescription || 'Description not provided.' }}</p>
+            <div class="card-actions">
+              <a class="primary-link" [routerLink]="['/ai-tools', item.slug]">View Details</a>
+              @if (item.officialUrl.trim()) {
+                <a class="secondary-link" [href]="item.officialUrl" target="_blank" rel="noopener noreferrer">
+                  Visit Tool <span aria-hidden="true">↗</span>
+                </a>
+              }
+              <button
+                class="remove-button"
+                type="button"
+                [disabled]="removingSlug() === item.slug"
+                [attr.aria-label]="'Remove ' + item.name + ' from collection'"
+                (click)="removeTool(item.slug)"
+              >
+                {{ removingSlug() === item.slug ? 'Removing…' : 'Remove from collection' }}
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  }
+</section>

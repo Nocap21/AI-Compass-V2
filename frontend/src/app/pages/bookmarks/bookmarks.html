@@ -1,5 +1,11 @@
 <section class="bookmarks-page" aria-labelledby="bookmarks-title">
-  <a class="back-link" routerLink="/ai-tools">← Explore AI tools</a>
+  <div class="top-links">
+    <a class="back-link" routerLink="/ai-tools">← Explore AI tools</a>
+    @if (auth.isAuthenticated()) {
+      <a class="back-link" routerLink="/collections">Manage collections →</a>
+    }
+  </div>
+
   <header class="page-heading">
     <div>
       <span class="eyebrow">YOUR SAVED DISCOVERY</span>
@@ -11,14 +17,23 @@
     }
   </header>
 
-  @if (loading) {
+  @if (auth.isAuthenticated() && bookmarks.migrationError()) {
+    <div class="state-panel sync-warning" role="alert">
+      <p>Your local bookmarks could not be synced to your account yet. Your local list is still safe.</p>
+      <button class="primary-button" type="button" [disabled]="bookmarks.migrating()" (click)="retrySync()">
+        {{ bookmarks.migrating() ? 'Syncing…' : 'Retry sync' }}
+      </button>
+    </div>
+  }
+
+  @if (loading()) {
     <p class="state-panel" role="status">Loading your bookmarks…</p>
-  } @else if (error) {
+  } @else if (error()) {
     <div class="state-panel" role="alert">
       <p>Bookmarks could not be loaded right now.</p>
       <button class="primary-button" type="button" (click)="retry()">Retry</button>
     </div>
-  } @else if (entries.length === 0) {
+  } @else if (entries().length === 0) {
     <div class="state-panel empty-state">
       <h2>No bookmarks yet</h2>
       <p>Save tools from the catalog to keep them handy for your next visit.</p>
@@ -26,7 +41,7 @@
     </div>
   } @else {
     <div class="bookmark-grid">
-      @for (entry of entries; track entry.slug) {
+      @for (entry of entries(); track entry.slug) {
         @if (isAvailable(entry)) {
           <article class="bookmark-card">
             <div class="card-heading">

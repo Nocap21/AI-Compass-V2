@@ -74,6 +74,54 @@
       @if (!comparison.isSelected(tool.slug) && comparison.selectedSlugs().length >= 2) {
         <p class="comparison-limit" role="status">You can compare up to two tools. Remove a selected tool first.</p>
       }
+
+      @if (auth.isAuthenticated()) {
+        <section class="collections-picker" aria-labelledby="tool-collections-heading">
+          <div class="collections-picker-header">
+            <h2 id="tool-collections-heading">Save to collections</h2>
+            <a class="collections-manage-link" routerLink="/collections">Manage collections</a>
+          </div>
+          @if (collectionService.loading()) {
+            <p class="collections-status" role="status">Loading your collections…</p>
+          } @else if (collectionService.error()) {
+            <p class="collections-error" role="alert">Collections could not be loaded.</p>
+          } @else if (collectionService.collections().length === 0) {
+            <p class="collections-status">You don't have any collections yet. Create one below.</p>
+          } @else {
+            <div class="collection-chip-list">
+              @for (collection of collectionService.collections(); track collection.id) {
+                <button
+                  class="collection-chip"
+                  type="button"
+                  [class.is-member]="collectionService.containsTool(collection.id, tool.slug)"
+                  [attr.aria-pressed]="collectionService.containsTool(collection.id, tool.slug)"
+                  [disabled]="pendingCollectionId() === collection.id"
+                  (click)="toggleCollectionMembership(collection.id, tool.slug)"
+                >
+                  <span>{{ collection.name }}</span>
+                  <span aria-hidden="true">{{ collectionService.containsTool(collection.id, tool.slug) ? '✓' : '+' }}</span>
+                </button>
+              }
+            </div>
+          }
+          @if (collectionError()) {
+            <p class="collections-error" role="alert">{{ collectionError() }}</p>
+          }
+          <form class="quick-collection-form" [formGroup]="newCollectionForm" (ngSubmit)="createAndAddToCollection(tool.slug)">
+            <label class="sr-only" for="quick-collection-name">New collection name</label>
+            <input
+              id="quick-collection-name"
+              type="text"
+              formControlName="name"
+              maxlength="120"
+              placeholder="New collection name…"
+            />
+            <button class="secondary-link" type="submit" [disabled]="creatingCollection()">
+              {{ creatingCollection() ? 'Adding…' : 'Create & add' }}
+            </button>
+          </form>
+        </section>
+      }
     </article>
   }
 </section>

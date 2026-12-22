@@ -1,0 +1,123 @@
+<section class="collections-page" aria-labelledby="collections-title">
+  <div class="top-links">
+    <a class="back-link" routerLink="/bookmarks">← Back to bookmarks</a>
+    <a class="back-link" routerLink="/ai-tools">Explore AI tools →</a>
+  </div>
+
+  <header class="page-heading">
+    <div>
+      <span class="eyebrow">ORGANIZE YOUR TOOLS</span>
+      <h1 id="collections-title">Collections</h1>
+      <p>{{ collectionService.collections().length }} collection{{ collectionService.collections().length === 1 ? '' : 's' }}</p>
+    </div>
+    <button class="primary-button" type="button" (click)="toggleCreateForm()">
+      {{ showCreateForm() ? 'Cancel' : 'New collection' }}
+    </button>
+  </header>
+
+  @if (statusMessage()) {
+    <p class="status-banner" role="status">{{ statusMessage() }}</p>
+  }
+
+  @if (actionError()) {
+    <p class="error-banner" role="alert">{{ actionError() }}</p>
+  }
+
+  @if (showCreateForm()) {
+    <form class="collection-form" [formGroup]="createForm" (ngSubmit)="submitCreate()" aria-label="Create collection">
+      <h2>Create a new collection</h2>
+      <div class="form-field">
+        <label for="create-collection-name">Name</label>
+        <input id="create-collection-name" type="text" formControlName="name" maxlength="120" placeholder="e.g. Writing Stack" />
+      </div>
+      <div class="form-field">
+        <label for="create-collection-description">Description (optional)</label>
+        <textarea id="create-collection-description" formControlName="description" maxlength="1000" rows="2" placeholder="What is this collection for?"></textarea>
+      </div>
+      @if (createError()) {
+        <p class="field-error" role="alert">{{ createError() }}</p>
+      }
+      <div class="form-actions">
+        <button class="primary-button" type="submit" [disabled]="creating()">
+          {{ creating() ? 'Creating…' : 'Create collection' }}
+        </button>
+      </div>
+    </form>
+  }
+
+  @if (collectionService.loading()) {
+    <p class="state-panel" role="status">Loading your collections…</p>
+  } @else if (collectionService.error()) {
+    <div class="state-panel" role="alert">
+      <p>Collections could not be loaded right now.</p>
+      <button class="primary-button" type="button" (click)="retry()">Retry</button>
+    </div>
+  } @else if (collectionService.collections().length === 0) {
+    <div class="state-panel empty-state">
+      <h2>No collections yet</h2>
+      <p>Group AI tools into custom collections for projects, workflows, or teams.</p>
+      @if (!showCreateForm()) {
+        <button class="primary-button" type="button" (click)="toggleCreateForm()">Create your first collection</button>
+      }
+    </div>
+  } @else {
+    <div class="collection-grid">
+      @for (collection of collectionService.collections(); track collection.id) {
+        <article class="collection-card">
+          @if (editingId() === collection.id) {
+            <form class="inline-edit-form" [formGroup]="editForm" (ngSubmit)="submitEdit(collection.id)">
+              <div class="form-field">
+                <label [for]="'edit-name-' + collection.id">Name</label>
+                <input [id]="'edit-name-' + collection.id" type="text" formControlName="name" maxlength="120" />
+              </div>
+              <div class="form-field">
+                <label [for]="'edit-desc-' + collection.id">Description</label>
+                <textarea [id]="'edit-desc-' + collection.id" formControlName="description" maxlength="1000" rows="2"></textarea>
+              </div>
+              @if (editError()) {
+                <p class="field-error" role="alert">{{ editError() }}</p>
+              }
+              <div class="card-actions">
+                <button class="primary-link" type="submit" [disabled]="updating()">
+                  {{ updating() ? 'Saving…' : 'Save' }}
+                </button>
+                <button class="secondary-button" type="button" (click)="cancelEdit()">Cancel</button>
+              </div>
+            </form>
+          } @else {
+            <div class="card-top">
+              <span class="item-count">{{ collection.itemCount }} tool{{ collection.itemCount === 1 ? '' : 's' }}</span>
+            </div>
+            <h2>
+              <a [routerLink]="['/collections', collection.id]">{{ collection.name }}</a>
+            </h2>
+            <p class="description">{{ collection.description || 'No description provided.' }}</p>
+
+            @if (confirmingDeleteId() === collection.id) {
+              <div class="confirm-delete" role="alertdialog" [attr.aria-label]="'Confirm delete ' + collection.name">
+                <p>Delete this collection? Your bookmarks and AI tools will not be deleted.</p>
+                <div class="card-actions">
+                  <button
+                    class="danger-button"
+                    type="button"
+                    [disabled]="deletingId() === collection.id"
+                    (click)="confirmDelete(collection)"
+                  >
+                    {{ deletingId() === collection.id ? 'Deleting…' : 'Confirm delete' }}
+                  </button>
+                  <button class="secondary-button" type="button" (click)="cancelDelete()">Cancel</button>
+                </div>
+              </div>
+            } @else {
+              <div class="card-actions">
+                <a class="primary-link" [routerLink]="['/collections', collection.id]">Open collection</a>
+                <button class="secondary-button" type="button" (click)="startEdit(collection)">Rename</button>
+                <button class="danger-outline-button" type="button" (click)="requestDelete(collection.id)">Delete</button>
+              </div>
+            }
+          }
+        </article>
+      }
+    </div>
+  }
+</section>

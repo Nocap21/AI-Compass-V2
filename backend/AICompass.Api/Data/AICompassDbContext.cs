@@ -22,6 +22,12 @@ public class AICompassDbContext : IdentityDbContext<ApplicationUser, IdentityRol
 
     public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();
 
+    public DbSet<Bookmark> Bookmarks => Set<Bookmark>();
+
+    public DbSet<Collection> Collections => Set<Collection>();
+
+    public DbSet<CollectionItem> CollectionItems => Set<CollectionItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
