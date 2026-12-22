@@ -1,39 +1,79 @@
 <section class="tool-details">
-  <a class="back-link" routerLink="/ai-tools"><span aria-hidden="true">←</span> Back to AI Tools</a>
+  <a class="back-link" routerLink="/ai-tools" queryParamsHandling="preserve"><span aria-hidden="true">←</span> Back to AI Tools</a>
 
-  @if (tool) {
-    <article class="tool-profile">
-      <div class="profile-heading">
-        <span class="tool-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
-        <span class="tool-category">{{ tool.category }}</span>
-      </div>
-      <p class="eyebrow">AI TOOL PROFILE</p>
-      <h1>{{ tool.name }}</h1>
-      <p class="description">{{ tool.description }}</p>
-
-      <div class="profile-information">
-        <h2>About this tool</h2>
-        <p>AI Compass helps you discover this platform. Visit its official website to learn more and use the tool.</p>
-      </div>
-
-      <div class="profile-actions">
-        <a
-          class="official-link"
-          [href]="tool.officialUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Visit Official Website <span aria-hidden="true">↗</span>
-        </a>
-        <a class="secondary-link" routerLink="/ai-tools">Back to AI Tools</a>
-      </div>
-    </article>
-  } @else {
+  @if (loading) {
+    <p class="detail-state" role="status">Loading AI tool…</p>
+  } @else if (error) {
+    <div class="detail-state" role="alert">
+      <p>AI tool details could not be loaded.</p>
+      <button class="official-link" type="button" (click)="retry()">Retry</button>
+    </div>
+  } @else if (notFound) {
     <div class="not-found">
       <span class="not-found-mark" aria-hidden="true">?</span>
       <h1>AI tool not found</h1>
-      <p>We couldn't find a tool with that ID. Return to the directory to explore available tools.</p>
-      <a class="official-link" routerLink="/ai-tools">Back to AI Tools</a>
+      <p>We couldn't find a public tool with that name. Return to the directory to explore available tools.</p>
+      <a class="official-link" routerLink="/ai-tools" queryParamsHandling="preserve">Back to AI Tools</a>
     </div>
+  } @else if (tool) {
+    <article class="tool-profile">
+      <div class="profile-heading">
+        @if (tool.logoUrl?.trim()) {
+          <img class="tool-logo" [src]="tool.logoUrl" [alt]="tool.name + ' logo'" />
+        } @else {
+          <span class="tool-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
+        }
+        @if (tool.category?.name?.trim()) {
+          <span class="tool-category">{{ tool.category?.name }}</span>
+        }
+      </div>
+      <p class="eyebrow">AI TOOL PROFILE</p>
+      <h1>{{ tool.name }}</h1>
+      @if (tool.shortDescription.trim()) {
+        <p class="short-description">{{ tool.shortDescription }}</p>
+      }
+
+      @if (tool.description?.trim()) {
+        <section class="profile-information" aria-labelledby="description-heading">
+          <h2 id="description-heading">About this tool</h2>
+          <p>{{ tool.description }}</p>
+        </section>
+      }
+
+      <div class="profile-actions">
+        <button
+          class="compare-button bookmark-button"
+          type="button"
+          [attr.aria-label]="bookmarks.isBookmarked(tool.slug) ? 'Remove ' + tool.name + ' bookmark' : 'Bookmark ' + tool.name"
+          [attr.aria-pressed]="bookmarks.isBookmarked(tool.slug)"
+          (click)="toggleBookmark(tool.slug)"
+        >
+          {{ bookmarks.isBookmarked(tool.slug) ? 'Bookmarked' : 'Bookmark' }}
+        </button>
+        <button
+          class="compare-button comparison-button"
+          type="button"
+          [attr.aria-pressed]="comparison.isSelected(tool.slug)"
+          [disabled]="!comparison.isSelected(tool.slug) && comparison.selectedSlugs().length >= 2"
+          (click)="toggleComparison(tool.slug)"
+        >
+          {{ comparison.isSelected(tool.slug) ? 'Remove from comparison' : 'Add to comparison' }}
+        </button>
+        @if (tool.officialUrl.trim()) {
+          <a
+            class="official-link"
+            [href]="tool.officialUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Visit Official Website <span aria-hidden="true">↗</span>
+          </a>
+        }
+        <a class="secondary-link" routerLink="/ai-tools" queryParamsHandling="preserve">Back to AI Tools</a>
+      </div>
+      @if (!comparison.isSelected(tool.slug) && comparison.selectedSlugs().length >= 2) {
+        <p class="comparison-limit" role="status">You can compare up to two tools. Remove a selected tool first.</p>
+      }
+    </article>
   }
 </section>

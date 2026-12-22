@@ -62,7 +62,8 @@
               "buildTarget": "ai-compass:build:production"
             },
             "development": {
-              "buildTarget": "ai-compass:build:development"
+              "buildTarget": "ai-compass:build:development",
+              "proxyConfig": "proxy.conf.json"
             }
           },
           "defaultConfiguration": "development"

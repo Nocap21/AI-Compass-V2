@@ -5,65 +5,180 @@
     <p>Discover useful AI tools, compare your options, and find the right fit for your work.</p>
   </header>
 
-  <div class="search">
-    <label class="visually-hidden" for="tool-search">Search AI tools</label>
-    <span class="search-icon" aria-hidden="true">⌕</span>
-    <input
-      id="tool-search"
-      type="search"
-      placeholder="Search AI tools..."
-      [value]="searchTerm"
-      (input)="updateSearch($event)"
-    />
+  <div class="search-row">
+    <div class="search">
+      <label class="visually-hidden" for="tool-search">Search AI tools</label>
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input
+        id="tool-search"
+        type="search"
+        placeholder="Search by tool name or description"
+        [value]="searchTerm"
+        (input)="updateSearch($event)"
+      />
+      @if (searchTerm) {
+        <button class="clear-search" type="button" aria-label="Clear search" (click)="clearSearch()">×</button>
+      }
+    </div>
+    @if (searchTerm.trim() || selectedCategoryId !== null) {
+      <button class="clear-filters" type="button" (click)="resetFilters()">Clear filters</button>
+    }
   </div>
 
   <section class="categories" aria-labelledby="categories-heading">
     <h2 id="categories-heading">Browse by category</h2>
-    <div class="category-list">
-      @for (category of categories; track category) {
+    @if (categoriesLoading) {
+      <p class="category-state" role="status">Loading categories…</p>
+    } @else if (categoriesError) {
+      <div class="category-state" role="alert">
+        <p>Categories could not be loaded.</p>
+        <button class="details-link" type="button" (click)="loadCategories()">Retry</button>
+      </div>
+    } @else if (categories.length === 0) {
+      <p class="category-state" role="status">No categories are currently available.</p>
+    } @else {
+      <div class="category-list">
         <button
           type="button"
-          [class.active]="selectedCategory === category"
-          [attr.aria-pressed]="selectedCategory === category"
-          (click)="selectedCategory = category"
+          [class.active]="selectedCategoryId === null"
+          [attr.aria-pressed]="selectedCategoryId === null"
+          (click)="selectCategory(null)"
         >
-          {{ category }}
+          All
         </button>
-      }
-    </div>
+        @for (category of categories; track category.id) {
+          <button
+            type="button"
+            [class.active]="selectedCategoryId === category.id"
+            [attr.aria-pressed]="selectedCategoryId === category.id"
+            (click)="selectCategory(category.id)"
+          >
+            {{ category.name }}
+          </button>
+        }
+      </div>
+    }
   </section>
 
   <section class="tools" aria-labelledby="tools-heading">
     <div class="tools-heading-row">
       <h2 id="tools-heading">Featured tools</h2>
-      <p class="result-count" aria-live="polite">
-        {{ filteredTools.length }} AI tool{{ filteredTools.length === 1 ? '' : 's' }} found
-      </p>
-    </div>
-    <div class="tools-grid">
-      @for (tool of filteredTools; track tool.id) {
-        <article class="tool-card">
-          <div class="tool-card-top">
-            <span class="tool-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
-            <span class="tool-category">{{ tool.category }}</span>
-          </div>
-          <h3>{{ tool.name }}</h3>
-          <p class="tool-description">{{ tool.description }}</p>
-          <div class="tool-actions">
-            <a class="details-link" [routerLink]="['/ai-tools', tool.id]">View Details</a>
-            <a
-              class="visit-link"
-              [href]="tool.officialUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Visit {{ tool.name }} official website in a new tab"
-              >Visit Tool <span aria-hidden="true">↗</span></a
-            >
-          </div>
-        </article>
-      } @empty {
-        <p class="empty-state">No AI tools found.</p>
+      @if (!loading && !error) {
+        <p class="result-count" aria-live="polite">
+          {{ totalCount }} AI tool{{ totalCount === 1 ? '' : 's' }} found
+        </p>
       }
     </div>
+
+    <div class="tool-controls" aria-label="Tool list controls">
+      <label>
+        Sort by
+        <select aria-label="Sort by" [value]="sortBy" (change)="updateSortBy($event)">
+          <option value="name">Name</option>
+          <option value="createdAt">Created Date</option>
+        </select>
+      </label>
+      <label>
+        Direction
+        <select aria-label="Sort direction" [value]="sortDirection" (change)="updateSortDirection($event)">
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
+      </label>
+      <label>
+        Tools per page
+        <select aria-label="Tools per page" [value]="pageSize" (change)="updatePageSize($event)">
+          @for (size of pageSizeOptions; track size) {
+            <option [value]="size">{{ size }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (comparison.selectedSlugs().length > 0) {
+      <div class="comparison-summary" role="status">
+        <p>
+          {{ comparison.selectedSlugs().length }} of 2 tools selected.
+          @if (comparison.selectedSlugs().length === 2) {
+            Maximum reached. Remove a selected tool before adding another.
+          } @else {
+            Select one more tool to compare side by side.
+          }
+        </p>
+        <div>
+          <a routerLink="/compare" queryParamsHandling="preserve">Compare selected tools</a>
+          <button type="button" (click)="clearComparison()">Clear selection</button>
+        </div>
+      </div>
+    }
+
+    @if (loading) {
+      <p class="list-state" role="status">Loading AI tools…</p>
+    } @else if (error) {
+      <div class="list-state" role="alert">
+        <p>AI tools could not be loaded.</p>
+        <button class="details-link" type="button" (click)="retryTools()">Retry</button>
+      </div>
+    } @else if (tools.length === 0) {
+      <p class="empty-state">No AI tools found.</p>
+    } @else {
+      <div class="tools-grid">
+        @for (tool of tools; track tool.id) {
+          <article class="tool-card">
+            <a
+              class="tool-card-main"
+              [routerLink]="['/ai-tools', tool.slug]"
+              queryParamsHandling="preserve"
+              aria-label="View {{ tool.name }} details"
+            >
+              <div class="tool-card-top">
+                <span class="tool-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
+                <span class="tool-category">{{ tool.category?.name ?? 'Uncategorized' }}</span>
+              </div>
+              <h3>{{ tool.name }}</h3>
+              <p class="tool-description">{{ tool.shortDescription }}</p>
+            </a>
+            <div class="tool-actions">
+              <button
+                class="visit-link compare-toggle comparison-toggle"
+                type="button"
+                [class.selected]="comparison.isSelected(tool.slug)"
+                [attr.aria-pressed]="comparison.isSelected(tool.slug)"
+                [disabled]="!comparison.isSelected(tool.slug) && comparison.selectedSlugs().length >= 2"
+                (click)="toggleComparison(tool.slug)"
+              >
+                {{ comparison.isSelected(tool.slug) ? 'Remove comparison' : 'Add to compare' }}
+              </button>
+              <button
+                class="visit-link compare-toggle bookmark-toggle"
+                [class.selected]="bookmarks.isBookmarked(tool.slug)"
+                [attr.aria-label]="bookmarks.isBookmarked(tool.slug) ? 'Remove ' + tool.name + ' bookmark' : 'Bookmark ' + tool.name"
+                [attr.aria-pressed]="bookmarks.isBookmarked(tool.slug)"
+                type="button"
+                (click)="toggleBookmark(tool.slug)"
+              >
+                {{ bookmarks.isBookmarked(tool.slug) ? 'Bookmarked' : 'Bookmark' }}
+              </button>
+              <a
+                class="visit-link"
+                [href]="tool.officialUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Visit {{ tool.name }} official website in a new tab"
+                >Visit Tool <span aria-hidden="true">↗</span></a
+              >
+            </div>
+          </article>
+        }
+      </div>
+
+      @if (totalPages > 0) {
+        <nav class="pagination" aria-label="Tool list pages">
+          <button type="button" (click)="goToPage(page - 1)" [disabled]="page <= 1">Previous</button>
+          <span>Page {{ page }} of {{ totalPages }}</span>
+          <button type="button" (click)="goToPage(page + 1)" [disabled]="page >= totalPages">Next</button>
+        </nav>
+      }
+    }
   </section>
 </section>

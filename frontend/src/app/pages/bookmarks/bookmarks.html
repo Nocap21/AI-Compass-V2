@@ -1,0 +1,69 @@
+<section class="bookmarks-page" aria-labelledby="bookmarks-title">
+  <a class="back-link" routerLink="/ai-tools">← Explore AI tools</a>
+  <header class="page-heading">
+    <div>
+      <span class="eyebrow">YOUR SAVED DISCOVERY</span>
+      <h1 id="bookmarks-title">Bookmarked tools</h1>
+      <p>{{ bookmarks.count() }} bookmarked tool{{ bookmarks.count() === 1 ? '' : 's' }}</p>
+    </div>
+    @if (bookmarks.count() > 0) {
+      <button class="clear-button" type="button" (click)="clearAll()">Clear all bookmarks</button>
+    }
+  </header>
+
+  @if (loading) {
+    <p class="state-panel" role="status">Loading your bookmarks…</p>
+  } @else if (error) {
+    <div class="state-panel" role="alert">
+      <p>Bookmarks could not be loaded right now.</p>
+      <button class="primary-button" type="button" (click)="retry()">Retry</button>
+    </div>
+  } @else if (entries.length === 0) {
+    <div class="state-panel empty-state">
+      <h2>No bookmarks yet</h2>
+      <p>Save tools from the catalog to keep them handy for your next visit.</p>
+      <a class="primary-button" routerLink="/ai-tools">Explore tools</a>
+    </div>
+  } @else {
+    <div class="bookmark-grid">
+      @for (entry of entries; track entry.slug) {
+        @if (isAvailable(entry)) {
+          <article class="bookmark-card">
+            <div class="card-heading">
+              @if (entry.tool.logoUrl?.trim()) {
+                <img class="tool-logo" [src]="entry.tool.logoUrl" [alt]="entry.tool.name + ' logo'" />
+              } @else {
+                <span class="tool-mark" aria-hidden="true">{{ entry.tool.name.charAt(0) }}</span>
+              }
+              @if (entry.tool.category?.name?.trim()) {
+                <span class="tool-category">{{ entry.tool.category?.name }}</span>
+              }
+            </div>
+            <h2>{{ entry.tool.name }}</h2>
+            <p class="short-description">{{ entry.tool.shortDescription?.trim() || 'Description not provided.' }}</p>
+            <div class="card-actions">
+              <a class="primary-link" [routerLink]="['/ai-tools', entry.tool.slug]">View Details</a>
+              @if (entry.tool.officialUrl?.trim()) {
+                <a class="secondary-link" [href]="entry.tool.officialUrl" target="_blank" rel="noopener noreferrer">
+                  Visit Tool <span aria-hidden="true">↗</span>
+                </a>
+              }
+              <button class="remove-button remove-bookmark" type="button" [attr.aria-label]="'Remove ' + entry.tool.name + ' bookmark'" (click)="remove(entry.slug)">
+                Remove Bookmark
+              </button>
+            </div>
+          </article>
+        } @else {
+          <article class="bookmark-card unavailable-card">
+            <span class="unavailable-mark" aria-hidden="true">?</span>
+            <h2>Saved tool unavailable</h2>
+            <p>This tool is no longer publicly available.</p>
+            <button class="remove-button" type="button" aria-label="Remove unavailable tool bookmark" (click)="remove(entry.slug)">
+              Remove Bookmark
+            </button>
+          </article>
+        }
+      }
+    </div>
+  }
+</section>

@@ -1,0 +1,112 @@
+<section class="comparison-page" aria-labelledby="comparison-title">
+  <a class="back-link" routerLink="/ai-tools" queryParamsHandling="preserve">← Back to AI Tools</a>
+  <header class="page-heading">
+    <div>
+      <span class="eyebrow">PUBLIC TOOL DISCOVERY</span>
+      <h1 id="comparison-title">Compare AI tools</h1>
+      <p>{{ comparison.selectedSlugs().length }} of 2 tools selected</p>
+    </div>
+    @if (comparison.selectedSlugs().length > 0) {
+      <button class="clear-button" type="button" (click)="clearAll()">Clear all</button>
+    }
+  </header>
+
+  @if (loading) {
+    <p class="state-panel" role="status">Loading selected tools…</p>
+  } @else if (error) {
+    <div class="state-panel" role="alert">
+      <p>Tool comparison could not be loaded.</p>
+      <button class="primary-button" type="button" (click)="retry()">Retry</button>
+    </div>
+  } @else if (entries.length === 0) {
+    <div class="state-panel empty-state">
+      <h2>No tools selected</h2>
+      <p>Select up to two tools from the public catalog to compare their available information.</p>
+      <a class="primary-button" routerLink="/ai-tools">Browse AI tools</a>
+    </div>
+  } @else {
+    <div
+      class="table-scroll"
+      [class.single-tool]="entries.length === 1"
+      tabindex="0"
+      aria-label="Tool comparison table; scroll horizontally to view all columns"
+    >
+      <table>
+        <thead>
+          <tr>
+            <th class="attribute-heading" scope="col">Information</th>
+            @for (entry of entries; track entry.slug) {
+              <th scope="col">
+                <div class="tool-heading">
+                  @if (isAvailable(entry)) {
+                    @if (entry.tool.logoUrl?.trim()) {
+                      <img class="tool-logo" [src]="entry.tool.logoUrl" [alt]="entry.tool.name + ' logo'" />
+                    } @else {
+                      <span class="tool-mark" aria-hidden="true">{{ entry.tool.name.charAt(0) }}</span>
+                    }
+                    <h2>{{ entry.tool.name }}</h2>
+                  } @else {
+                    <h2>Tool unavailable</h2>
+                  }
+                  <button
+                    class="remove-button"
+                    type="button"
+                    [attr.aria-label]="'Remove ' + (isAvailable(entry) ? entry.tool.name : 'unavailable tool') + ' from comparison'"
+                    (click)="remove(entry.slug)"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Category</th>
+            @for (entry of entries; track entry.slug) {
+              <td>
+                @if (isAvailable(entry)) { {{ entry.tool.category?.name?.trim() || 'Not provided' }} }
+                @else { This tool is no longer publicly available. }
+              </td>
+            }
+          </tr>
+          <tr>
+            <th scope="row">Short description</th>
+            @for (entry of entries; track entry.slug) {
+              <td>
+                @if (isAvailable(entry)) { {{ entry.tool.shortDescription?.trim() || 'Not provided' }} }
+                @else { This tool is no longer publicly available. }
+              </td>
+            }
+          </tr>
+          <tr>
+            <th scope="row">Description</th>
+            @for (entry of entries; track entry.slug) {
+              <td>
+                @if (isAvailable(entry)) { {{ entry.tool.description?.trim() || 'Not provided' }} }
+                @else { This tool is no longer publicly available. }
+              </td>
+            }
+          </tr>
+          <tr>
+            <th scope="row">Official website</th>
+            @for (entry of entries; track entry.slug) {
+              <td>
+                @if (isAvailable(entry) && entry.tool.officialUrl?.trim()) {
+                  <a [href]="entry.tool.officialUrl" target="_blank" rel="noopener noreferrer">
+                    Visit official website <span aria-hidden="true">↗</span>
+                  </a>
+                } @else if (isAvailable(entry)) { Not provided }
+                @else { This tool is no longer publicly available. }
+              </td>
+            }
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    @if (entries.length === 1) {
+      <p class="selection-hint">Select one more tool from the catalog to compare side by side.</p>
+    }
+  }
+</section>
