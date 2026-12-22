@@ -45,6 +45,8 @@ describe('Home', () => {
     const fixture = TestBed.createComponent(Home);
     fixture.detectChanges();
 
+    const section = fixture.nativeElement.querySelector('#recommended-for-you');
+    expect(section).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Recommended for You');
     expect(fixture.nativeElement.textContent).toContain('Sign in to set your interests');
   });

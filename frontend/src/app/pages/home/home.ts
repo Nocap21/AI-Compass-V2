@@ -1,5 +1,7 @@
-import { Component, effect, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, effect, inject, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../auth/auth.service';
 import { RecommendationService } from '../../services/recommendation.service';
 
@@ -9,9 +11,12 @@ import { RecommendationService } from '../../services/recommendation.service';
   styleUrl: './home.scss',
   templateUrl: './home.html',
 })
-export class Home {
+export class Home implements OnInit {
   readonly auth = inject(AuthService);
   readonly recommendationService = inject(RecommendationService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     effect(() => {
@@ -23,6 +28,25 @@ export class Home {
         void this.recommendationService.loadRecommendations();
       }
     });
+  }
+
+  ngOnInit(): void {
+    this.route.fragment
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((fragment) => {
+        if (fragment === 'recommended-for-you') {
+          this.scrollToRecommendations();
+        }
+      });
+  }
+
+  private scrollToRecommendations(): void {
+    setTimeout(() => {
+      const target = this.document.getElementById('recommended-for-you');
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 0);
   }
 
   retryRecommendations(): void {

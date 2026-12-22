@@ -7,6 +7,12 @@
 
     <div class="navbar-links">
       <a routerLink="/" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Home</a>
+      <a
+        class="recommended-nav"
+        routerLink="/"
+        fragment="recommended-for-you"
+        (click)="navigateToRecommendations($event)"
+      >Recommended for You</a>
       <a routerLink="/ai-tools" routerLinkActive="is-active" ariaCurrentWhenActive="page">AI Tools</a>
       <a class="bookmark-nav" routerLink="/bookmarks" routerLinkActive="is-active" ariaCurrentWhenActive="page">
         Bookmarks

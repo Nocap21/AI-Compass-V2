@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DOCUMENT } from '@angular/common';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { Navbar } from './navbar';
 import { AuthService } from '../../auth/auth.service';
 import { ToolBookmarkService } from '../../services/tool-bookmark.service';
@@ -70,5 +71,67 @@ describe('Navbar', () => {
     auth.isAuthenticated.set(false);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('a[href="/admin"]')).toBeNull();
+  });
+
+  it('shows Recommended for You for anonymous and authenticated users and scrolls directly on /', async () => {
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector('.recommended-nav') as HTMLAnchorElement;
+    expect(link).not.toBeNull();
+    expect(link.textContent?.trim()).toBe('Recommended for You');
+
+    const doc = TestBed.inject(DOCUMENT);
+    const target = doc.createElement('section');
+    target.id = 'recommended-for-you';
+    const scrollIntoView = vi.fn();
+    target.scrollIntoView = scrollIntoView;
+    doc.body.appendChild(target);
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate');
+
+    try {
+      // Already on '/' -> scrolls directly without calling router.navigate
+      link.click();
+      await fixture.whenStable();
+      expect(navigateSpy).not.toHaveBeenCalled();
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+      // Authenticated user also sees link
+      authState.initialized.set(true);
+      authState.isAuthenticated.set(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.recommended-nav')).not.toBeNull();
+    } finally {
+      target.remove();
+    }
+  });
+
+  it('navigates to /#recommended-for-you from another route and handles missing target safely', async () => {
+    const router = TestBed.inject(Router);
+    Object.defineProperty(router, 'url', { value: '/ai-tools', configurable: true });
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const target = doc.createElement('section');
+    target.id = 'recommended-for-you';
+    const scrollIntoView = vi.fn();
+    target.scrollIntoView = scrollIntoView;
+    doc.body.appendChild(target);
+
+    try {
+      const link = fixture.nativeElement.querySelector('.recommended-nav') as HTMLAnchorElement;
+      link.click();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(navigateSpy).toHaveBeenCalledWith(['/'], { fragment: 'recommended-for-you' });
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+      // Missing target does not throw
+      target.remove();
+      await expect(component.navigateToRecommendations(new Event('click'))).resolves.toBeUndefined();
+    } finally {
+      target.remove();
+    }
   });
 });
