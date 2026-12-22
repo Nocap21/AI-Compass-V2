@@ -12,25 +12,56 @@
       <p>Create an account to make your discovery experience yours.</p>
     </div>
 
-    <div class="form-fields">
+    <form class="form-fields" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="form-field">
         <label for="full-name">Full Name</label>
-        <input id="full-name" type="text" autocomplete="name" placeholder="Your full name" />
+        <input id="full-name" type="text" autocomplete="name" placeholder="Your full name" formControlName="fullName"
+          [attr.aria-invalid]="form.controls.fullName.touched && form.controls.fullName.invalid" aria-describedby="full-name-error" />
+        @if (form.controls.fullName.touched && (form.controls.fullName.hasError('required') || form.controls.fullName.hasError('pattern'))) {
+          <span class="field-error" id="full-name-error">Enter your full name.</span>
+        } @else if (form.controls.fullName.touched && form.controls.fullName.hasError('maxlength')) {
+          <span class="field-error" id="full-name-error">Full name must be 200 characters or fewer.</span>
+        }
       </div>
       <div class="form-field">
         <label for="signup-email">Email</label>
-        <input id="signup-email" type="email" autocomplete="email" placeholder="you@example.com" />
+        <input id="signup-email" type="email" autocomplete="email" placeholder="you@example.com" formControlName="email"
+          [attr.aria-invalid]="form.controls.email.touched && form.controls.email.invalid" aria-describedby="signup-email-error" />
+        @if (form.controls.email.touched && form.controls.email.hasError('required')) {
+          <span class="field-error" id="signup-email-error">Enter your email address.</span>
+        } @else if (form.controls.email.touched && form.controls.email.hasError('email')) {
+          <span class="field-error" id="signup-email-error">Enter a valid email address.</span>
+        } @else if (form.controls.email.touched && form.controls.email.hasError('maxlength')) {
+          <span class="field-error" id="signup-email-error">Email must be 256 characters or fewer.</span>
+        }
       </div>
       <div class="form-field">
         <label for="signup-password">Password</label>
-        <input id="signup-password" type="password" autocomplete="new-password" placeholder="Create a password" />
+        <input id="signup-password" type="password" autocomplete="new-password" placeholder="Create a password" formControlName="password"
+          [attr.aria-invalid]="form.controls.password.touched && form.controls.password.invalid" aria-describedby="signup-password-error" />
+        @if (form.controls.password.touched && form.controls.password.hasError('required')) {
+          <span class="field-error" id="signup-password-error">Create a password.</span>
+        } @else if (form.controls.password.touched && form.controls.password.hasError('identityPassword')) {
+          <span class="field-error" id="signup-password-error">Use at least 12 characters with uppercase and lowercase letters, a number, a symbol, and at least four different characters.</span>
+        }
       </div>
       <div class="form-field">
         <label for="confirm-password">Confirm Password</label>
-        <input id="confirm-password" type="password" autocomplete="new-password" placeholder="Enter your password again" />
+        <input id="confirm-password" type="password" autocomplete="new-password" placeholder="Enter your password again" formControlName="confirmPassword"
+          [attr.aria-invalid]="form.controls.confirmPassword.touched && (form.controls.confirmPassword.invalid || form.hasError('passwordMismatch'))"
+          aria-describedby="confirm-password-error" />
+        @if (form.controls.confirmPassword.touched && form.controls.confirmPassword.hasError('required')) {
+          <span class="field-error" id="confirm-password-error">Confirm your password.</span>
+        } @else if (form.controls.confirmPassword.touched && form.hasError('passwordMismatch')) {
+          <span class="field-error" id="confirm-password-error">Passwords do not match.</span>
+        }
       </div>
-      <button class="signup-button" type="button">Create Account</button>
-    </div>
+      @if (errorMessage()) { <p class="form-message" role="alert">{{ errorMessage() }}</p> }
+      @if (successMessage()) { <p class="form-success" role="status">{{ successMessage() }} New accounts must verify their email before signing in.</p> }
+      <button class="signup-button" type="submit" [disabled]="loading()">
+        {{ loading() ? 'Creating account…' : 'Create Account' }}
+      </button>
+    </form>
 
     <p class="login-prompt">Already have an account? <a routerLink="/login">Login</a></p>
   </div>

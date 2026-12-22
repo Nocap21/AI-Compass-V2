@@ -8,7 +8,31 @@
     <div class="navbar-links">
       <a routerLink="/" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Home</a>
       <a routerLink="/ai-tools" routerLinkActive="is-active" ariaCurrentWhenActive="page">AI Tools</a>
-      <a class="login-link" routerLink="/login" routerLinkActive="is-active" ariaCurrentWhenActive="page">Login</a>
+      <a class="bookmark-nav" routerLink="/bookmarks" routerLinkActive="is-active" ariaCurrentWhenActive="page">
+        Bookmarks
+        <span
+          class="bookmark-count"
+          [class.zero]="bookmarks.count() === 0"
+          [attr.aria-label]="bookmarks.count() + ' bookmarks'"
+        >{{ bookmarks.count() }}</span>
+      </a>
+      @if (auth.initialized()) {
+        @if (auth.isAuthenticated()) {
+          @if (auth.currentUser()?.roles?.includes('Admin')) {
+            <a routerLink="/admin" routerLinkActive="is-active" ariaCurrentWhenActive="page">Admin</a>
+          }
+          <span class="nav-user">{{ auth.currentUser()?.email }}</span>
+          <button class="logout-link" type="button" [disabled]="loggingOut()" (click)="logout()">
+            {{ loggingOut() ? 'Signing out…' : 'Logout' }}
+          </button>
+        } @else {
+          <a routerLink="/login" routerLinkActive="is-active" ariaCurrentWhenActive="page">Login</a>
+          <a class="login-link" routerLink="/signup" routerLinkActive="is-active" ariaCurrentWhenActive="page">Sign up</a>
+        }
+      } @else {
+        <span class="auth-nav-loading" aria-label="Checking sign-in status"></span>
+      }
     </div>
   </div>
+  @if (logoutNotice()) { <p class="logout-notice" role="status">{{ logoutNotice() }}</p> }
 </nav>

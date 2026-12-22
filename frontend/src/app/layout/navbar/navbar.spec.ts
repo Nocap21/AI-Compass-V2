@@ -1,13 +1,28 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { Navbar } from './navbar';
+import { AuthService } from '../../auth/auth.service';
+import { ToolBookmarkService } from '../../services/tool-bookmark.service';
 
 describe('Navbar', () => {
   let component: Navbar;
   let fixture: ComponentFixture<Navbar>;
+  let authState: { initialized: ReturnType<typeof signal<boolean>>; isAuthenticated: ReturnType<typeof signal<boolean>>; currentUser: ReturnType<typeof signal<{ id: string; email: string; roles: string[] } | null>> };
 
   beforeEach(async () => {
+    localStorage.removeItem(ToolBookmarkService.storageKey);
+    authState = {
+      initialized: signal(false),
+      isAuthenticated: signal(false),
+      currentUser: signal(null),
+    };
     await TestBed.configureTestingModule({
       imports: [Navbar],
+      providers: [provideRouter([]), {
+        provide: AuthService,
+        useValue: { ...authState, logout: vi.fn() },
+      }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Navbar);
@@ -15,7 +30,45 @@ describe('Navbar', () => {
     await fixture.whenStable();
   });
 
+  afterEach(() => localStorage.removeItem(ToolBookmarkService.storageKey));
+
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('links to bookmarks and immediately reflects the current bookmark count', () => {
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector('.bookmark-nav') as HTMLAnchorElement;
+    const count = link.querySelector('.bookmark-count') as HTMLSpanElement;
+    expect(link.getAttribute('href')).toBe('/bookmarks');
+    expect(count.textContent?.trim()).toBe('0');
+    expect(count.getAttribute('aria-label')).toBe('0 bookmarks');
+
+    const bookmarks = TestBed.inject(ToolBookmarkService);
+    bookmarks.add('word-helper');
+    bookmarks.add('code-helper');
+    fixture.detectChanges();
+    expect(count.textContent?.trim()).toBe('2');
+
+    bookmarks.remove('word-helper');
+    fixture.detectChanges();
+    expect(count.textContent?.trim()).toBe('1');
+  });
+
+  it('shows Admin only for an authenticated user with the Admin role', async () => {
+    const auth = authState;
+    auth.initialized.set(true);
+    auth.isAuthenticated.set(true);
+    auth.currentUser.set({ id: 'a', email: 'admin@example.test', roles: ['Admin'] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/admin"]')).not.toBeNull();
+
+    auth.currentUser.set({ id: 'u', email: 'user@example.test', roles: ['User'] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/admin"]')).toBeNull();
+
+    auth.isAuthenticated.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/admin"]')).toBeNull();
   });
 });

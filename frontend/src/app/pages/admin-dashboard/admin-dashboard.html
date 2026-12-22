@@ -1,0 +1,32 @@
+<main class="admin-shell">
+  <aside class="admin-nav" aria-label="Admin navigation">
+    <h2>Administration</h2>
+    <nav>
+      @for (section of sections; track section) {
+        @if (section === 'Dashboard') {
+          <a class="active" routerLink="/admin" aria-current="page">{{ section }}</a>
+        } @else if (section === 'AI Tools') {
+          <a routerLink="/admin/tools">{{ section }}</a>
+        } @else if (section === 'Categories') {
+          <a routerLink="/admin/categories">{{ section }}</a>
+        } @else if (section === 'Review & Approval') {
+          <a routerLink="/admin/review">{{ section }}</a>
+        } @else if (section === 'Publication') {
+          <a routerLink="/admin/publication">{{ section }}</a>
+        } @else {
+          <span aria-disabled="true">{{ section }}</span>
+        }
+      }
+    </nav>
+  </aside>
+  <section class="admin-content">
+    <h1>Admin Dashboard</h1>
+    @if (loading()) {
+      <p role="status">Checking administrator access…</p>
+    } @else if (error()) {
+      <p class="error" role="alert">Administrator access could not be verified. Please try again.</p>
+    } @else if (accessGranted()) {
+      <p class="status" role="status">Administrator access confirmed.</p>
+    }
+  </section>
+</main>

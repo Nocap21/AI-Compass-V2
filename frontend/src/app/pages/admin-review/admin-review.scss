@@ -1,0 +1,29 @@
+.admin-shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 2rem; width: min(100% - 3rem, 1180px); margin: 2rem auto; }
+.admin-nav, .admin-content { padding: 1.5rem; border: 1px solid #e4e8f0; border-radius: 1rem; background: #fff; }
+.admin-nav h2 { margin: 0 0 1rem; font-size: 1rem; }
+.admin-nav nav { display: grid; gap: .35rem; }
+.admin-nav a, .admin-nav span { padding: .65rem .75rem; border-radius: .6rem; color: #596273; text-decoration: none; }
+.admin-nav .active, .queue-tabs .selected { background: #eef0f8; color: #344eaa; font-weight: 650; }
+.admin-nav span { opacity: .65; }
+.intro, .empty { color: #596273; }
+.queue-tabs { display: flex; gap: .5rem; margin: 1rem 0; }
+button { padding: .6rem .85rem; border: 0; border-radius: .55rem; background: #344eaa; color: #fff; cursor: pointer; font: inherit; }
+button:disabled { cursor: wait; opacity: .55; }
+.queue-tabs button, .secondary { border: 1px solid #d7dce6; background: #fff; color: #344eaa; }
+.queue-tabs .selected { border-color: transparent; }
+.danger { background: #a12828; }
+.notice, .error { padding: .7rem; border-radius: .5rem; }
+.notice { background: #edf8f0; color: #24613e; }
+.error { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #fff0f0; color: #a12828; }
+.review-list { display: grid; gap: .8rem; }
+.review-card { padding: 1rem; border: 1px solid #e4e8f0; border-radius: .8rem; }
+.tool-heading, .actions { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.tool-heading h2 { margin: 0; font-size: 1.1rem; }
+.tool-heading p { margin: .25rem 0; color: #596273; }
+.metadata { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin: .8rem 0; }
+.metadata div { min-width: 9rem; max-width: 100%; }
+.metadata dt { color: #667085; font-size: .75rem; }
+.metadata dd { margin: .15rem 0 0; overflow-wrap: anywhere; }
+.actions { justify-content: flex-start; flex-wrap: wrap; }
+@media (max-width: 800px) { .admin-shell { grid-template-columns: 1fr; width: min(100% - 1.5rem, 1180px); } .admin-nav nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .tool-heading { flex-direction: column; } }

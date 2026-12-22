@@ -1,0 +1,40 @@
+<main class="admin-shell">
+  <aside class="admin-nav" aria-label="Admin navigation">
+    <h2>Administration</h2>
+    <nav><a routerLink="/admin">Dashboard</a><a routerLink="/admin/tools">AI Tools</a><a routerLink="/admin/categories">Categories</a><a routerLink="/admin/review">Review &amp; Approval</a><a class="active" routerLink="/admin/publication" aria-current="page">Publication</a></nav>
+  </aside>
+  <section class="admin-content">
+    <h1>Publication</h1>
+    <p class="intro">Only verified and approved tools can be published. Publication does not change review statuses.</p>
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    <label class="search">Search tool name<input type="search" [value]="search()" (input)="searchFor($any($event.target).value)" maxlength="100"></label>
+    @if (error()) { <div class="error" role="alert"><span>{{ error() }}</span><button class="secondary" type="button" (click)="load()">Retry</button></div> }
+    @if (loading()) { <p role="status">Loading publication queues…</p> }
+    @else {
+      <section class="queue" aria-labelledby="ready-heading"><h2 id="ready-heading">Ready for publication <span>{{ ready().length }}</span></h2>
+        @if (ready().length === 0) { <p class="empty">No tools are ready to publish.</p> }
+        @for (tool of ready(); track tool.id) { <article class="tool-row"><div class="tool-info"><h3>{{ tool.name }}</h3><p>{{ tool.category?.name ?? 'No category' }} · Verification: {{ tool.verificationStatus }} · Approval: {{ tool.approvalStatus }}</p></div><button type="button" [disabled]="busyToolId() !== null" (click)="requestPublish(tool)">Publish</button></article> }
+      </section>
+      <section class="queue" aria-labelledby="published-heading"><h2 id="published-heading">Published <span>{{ published().length }}</span></h2>
+        @if (published().length === 0) { <p class="empty">No tools are currently published.</p> }
+        @for (tool of published(); track tool.id) { <article class="tool-row"><div class="tool-info"><h3>{{ tool.name }}</h3><p>{{ tool.category?.name ?? 'No category' }} · Verification: {{ tool.verificationStatus }} · Approval: {{ tool.approvalStatus }}</p><p>Published {{ tool.publishedAt ? (tool.publishedAt | date:'medium') : 'date unavailable' }}</p></div><button class="secondary" type="button" [disabled]="busyToolId() !== null" (click)="requestUnpublish(tool)">Unpublish</button></article> }
+      </section>
+      <section class="queue" aria-labelledby="not-eligible-heading"><h2 id="not-eligible-heading">Not eligible <span>{{ notEligible().length }}</span></h2>
+        @if (notEligible().length === 0) { <p class="empty">No tools are waiting for verification or approval.</p> }
+        @for (tool of notEligible(); track tool.id) { <article class="tool-row"><div class="tool-info"><h3>{{ tool.name }}</h3><p>{{ tool.category?.name ?? 'No category' }} · Verification: {{ tool.verificationStatus }} · Approval: {{ tool.approvalStatus }}</p><p class="reason">Publication unavailable: {{ reason(tool) }}</p></div><span class="status">Unpublished</span></article> }
+      </section>
+    }
+  </section>
+</main>
+
+@if (confirmation(); as selected) {
+  <div class="confirm-backdrop">
+    <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+      <h2 id="confirm-title">{{ selected.action === 'publish' ? 'Publish tool?' : 'Unpublish tool?' }}</h2>
+      <p id="confirm-description">{{ selected.action === 'publish' ? 'Confirming will make this tool publicly visible through AI Compass.' : 'Confirming will remove this tool from public discovery.' }}</p>
+      <p class="target-name">{{ selected.tool.name }}</p>
+      @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+      <div class="dialog-actions"><button class="secondary" type="button" [disabled]="busyToolId() !== null" (click)="cancelConfirmation()">Cancel</button><button type="button" [disabled]="busyToolId() !== null" (click)="confirmAction()">{{ busyToolId() === selected.tool.id ? 'Saving…' : (selected.action === 'publish' ? 'Confirm publish' : 'Confirm unpublish') }}</button></div>
+    </section>
+  </div>
+}

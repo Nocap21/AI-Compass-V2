@@ -1,0 +1,28 @@
+<main class="admin-shell">
+  <aside class="admin-nav" aria-label="Admin navigation">
+    <h2>Administration</h2>
+    <nav><a routerLink="/admin">Dashboard</a><a routerLink="/admin/tools">AI Tools</a><a class="active" routerLink="/admin/categories" aria-current="page">Categories</a><a routerLink="/admin/review">Review &amp; Approval</a><a routerLink="/admin/publication">Publication</a></nav>
+  </aside>
+  <section class="admin-content">
+    <header class="page-heading"><div><h1>Categories</h1><p>Organize catalog categories and review their related tool counts.</p></div><button type="button" (click)="startCreate()">Add Category</button></header>
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    @if (error()) { <div class="error" role="alert"><span>{{ error() }}</span><button type="button" (click)="load()">Retry</button></div> }
+    <label class="search">Search categories<input type="search" [value]="search()" (input)="searchFor($any($event.target).value)" maxlength="100"></label>
+
+    @if (formVisible()) {
+      <form class="category-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <h2>{{ editingId() === null ? 'Create Category' : 'Edit Category' }}</h2>
+        <label>Name<input formControlName="name" maxlength="120" required>@if (form.controls.name.touched && form.controls.name.invalid) { <small>Name is required and must include a non-space character (120 characters max).</small> }</label>
+        <label>Description<textarea formControlName="description" maxlength="2000"></textarea>@if (form.controls.description.touched && form.controls.description.invalid) { <small>Description cannot exceed 2000 characters.</small> }</label>
+        <p class="form-note">The category slug is generated from its name. Category activation follows the existing public category behavior.</p>
+        <div class="form-actions"><button type="submit" [disabled]="saving() || form.disabled">{{ saving() ? 'Saving…' : (editingId() === null ? 'Create category' : 'Save changes') }}</button><button type="button" class="secondary" [disabled]="saving()" (click)="cancel()">Cancel</button></div>
+      </form>
+    }
+
+    @if (loading()) { <p role="status">Loading categories…</p> }
+    @else if (categories().length === 0) { <p class="empty">No categories match this search.</p> }
+    @else { <div class="table-wrap"><table><thead><tr><th>Name</th><th>Slug</th><th>Description</th><th>Tools</th><th>Public</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+      @for (category of categories(); track category.id) { <tr><td>{{ category.name }}</td><td><code>{{ category.slug }}</code></td><td>{{ category.description || '—' }}</td><td>{{ category.toolCount }}</td><td>{{ category.isActive ? 'Active' : 'Inactive' }}</td><td><button class="secondary" type="button" (click)="edit(category)">Edit</button></td></tr> }
+    </tbody></table></div> }
+  </section>
+</main>

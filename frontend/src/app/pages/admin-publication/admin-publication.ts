@@ -1,0 +1,109 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Observable, of } from 'rxjs';
+import { switchMap } from 'rxjs/operators';
+import { AdminAiToolService } from '../../services/admin-ai-tool.service';
+import type { AdminAiTool, AdminToolQuery } from '../../models/admin-ai-tool';
+import type { PagedResponse } from '../../models/paged-response';
+
+type PublicationAction = 'publish' | 'unpublish';
+interface PublicationConfirmation { tool: AdminAiTool; action: PublicationAction }
+
+@Component({
+  selector: 'app-admin-publication',
+  imports: [DatePipe, RouterLink],
+  templateUrl: './admin-publication.html',
+  styleUrl: './admin-publication.scss',
+})
+export class AdminPublication {
+  private readonly api = inject(AdminAiToolService);
+  readonly tools = signal<AdminAiTool[]>([]);
+  readonly search = signal('');
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly notice = signal<string | null>(null);
+  readonly busyToolId = signal<number | null>(null);
+  readonly confirmation = signal<PublicationConfirmation | null>(null);
+  readonly actionError = signal<string | null>(null);
+
+  readonly ready = computed(() => this.tools().filter(tool => this.isEligible(tool) && !tool.isPublished));
+  readonly published = computed(() => this.tools().filter(tool => this.isEligible(tool) && tool.isPublished));
+  readonly notEligible = computed(() => this.tools().filter(tool => !this.isEligible(tool)));
+
+  constructor() { this.load(); }
+
+  searchFor(value: string): void { this.search.set(value); this.load(); }
+
+  load(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    const query: AdminToolQuery = {
+      page: 1, pageSize: 100, search: this.search(), verificationStatus: '',
+      approvalStatus: '', isPublished: '',
+    };
+    this.allPages(query).subscribe({
+      next: (tools) => { this.tools.set(tools); this.loading.set(false); },
+      error: () => { this.error.set('Publication records could not be loaded.'); this.loading.set(false); },
+    });
+  }
+
+  requestPublish(tool: AdminAiTool): void {
+    if (!this.isEligible(tool) || tool.isPublished || this.busyToolId() !== null) return;
+    this.actionError.set(null);
+    this.confirmation.set({ tool, action: 'publish' });
+  }
+
+  requestUnpublish(tool: AdminAiTool): void {
+    if (!this.isEligible(tool) || !tool.isPublished || this.busyToolId() !== null) return;
+    this.actionError.set(null);
+    this.confirmation.set({ tool, action: 'unpublish' });
+  }
+
+  cancelConfirmation(): void {
+    if (this.busyToolId() !== null) return;
+    this.confirmation.set(null);
+    this.actionError.set(null);
+  }
+
+  confirmAction(): void {
+    const selected = this.confirmation();
+    if (!selected || this.busyToolId() !== null) return;
+    this.busyToolId.set(selected.tool.id);
+    this.actionError.set(null);
+    const action = selected.action === 'publish'
+      ? this.api.publish(selected.tool.id)
+      : this.api.unpublish(selected.tool.id);
+    action.subscribe({
+      next: () => {
+        this.busyToolId.set(null);
+        this.confirmation.set(null);
+        this.actionError.set(null);
+        this.notice.set(selected.action === 'publish' ? 'Tool published and visible in public discovery.' : 'Tool unpublished and removed from public discovery.');
+        this.load();
+      },
+      error: (response: { error?: { detail?: string; title?: string } }) => {
+        this.busyToolId.set(null);
+        this.actionError.set(response.error?.detail ?? response.error?.title ?? 'Publication could not be changed.');
+      },
+    });
+  }
+
+  reason(tool: AdminAiTool): string {
+    const reasons: string[] = [];
+    if (tool.verificationStatus !== 'Verified') reasons.push(`Verification is ${tool.verificationStatus.toLowerCase()}`);
+    if (tool.approvalStatus !== 'Approved') reasons.push(`approval is ${tool.approvalStatus.toLowerCase()}`);
+    return reasons.join('; ') + '.';
+  }
+
+  private isEligible(tool: AdminAiTool): boolean {
+    return tool.verificationStatus === 'Verified' && tool.approvalStatus === 'Approved';
+  }
+
+  private allPages(query: AdminToolQuery, page = 1, collected: AdminAiTool[] = []): Observable<AdminAiTool[]> {
+    return this.api.list({ ...query, page }).pipe(switchMap((response: PagedResponse<AdminAiTool>) => {
+      const next = [...collected, ...response.items];
+      return page < response.totalPages ? this.allPages(query, page + 1, next) : of(next);
+    }));
+  }
+}

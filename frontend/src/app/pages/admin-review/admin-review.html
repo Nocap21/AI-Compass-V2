@@ -1,0 +1,49 @@
+<main class="admin-shell">
+  <aside class="admin-nav" aria-label="Admin navigation">
+    <h2>Administration</h2>
+    <nav><a routerLink="/admin">Dashboard</a><a routerLink="/admin/tools">AI Tools</a><a routerLink="/admin/categories">Categories</a><a class="active" routerLink="/admin/review" aria-current="page">Review &amp; Approval</a><a routerLink="/admin/publication">Publication</a></nav>
+  </aside>
+  <section class="admin-content">
+    <h1>Review &amp; Approval</h1>
+    <p class="intro">Review actions update lifecycle status only. Publishing remains a separate operation.</p>
+    <div class="queue-tabs" role="tablist" aria-label="Review queues">
+      <button type="button" role="tab" [attr.aria-selected]="queue() === 'verification'" [class.selected]="queue() === 'verification'" (click)="selectQueue('verification')">Verification</button>
+      <button type="button" role="tab" [attr.aria-selected]="queue() === 'approval'" [class.selected]="queue() === 'approval'" (click)="selectQueue('approval')">Approval</button>
+    </div>
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    @if (error()) { <div class="error" role="alert"><span>{{ error() }}</span><button class="secondary" type="button" (click)="load()">Retry</button></div> }
+    @if (loading()) { <p role="status">Loading {{ queue() }} queue…</p> }
+    @else if (tools().length === 0) { <p class="empty">No tools are waiting in this queue.</p> }
+    @else {
+      <div class="review-list">
+        @for (tool of tools(); track tool.id) {
+          <article class="review-card">
+            <div class="tool-heading"><div><h2>{{ tool.name }}</h2><p>{{ tool.shortDescription }}</p></div><a [href]="tool.officialUrl" target="_blank" rel="noopener noreferrer">Official site</a></div>
+            <dl class="metadata">
+              <div><dt>Category</dt><dd>{{ tool.category?.name ?? '—' }}</dd></div>
+              <div><dt>Verification</dt><dd>{{ tool.verificationStatus }}</dd></div>
+              <div><dt>Approval</dt><dd>{{ tool.approvalStatus }}</dd></div>
+              <div><dt>Source</dt><dd>{{ tool.source?.name ?? tool.acquisitionMethod }}</dd></div>
+              @if (tool.sourceUrl) { <div><dt>Source URL</dt><dd><a [href]="tool.sourceUrl" target="_blank" rel="noopener noreferrer">{{ tool.sourceUrl }}</a></dd></div> }
+              @if (tool.externalReferenceId) { <div><dt>External reference</dt><dd>{{ tool.externalReferenceId }}</dd></div> }
+              @if (tool.source?.baseUrl) { <div><dt>Source base URL</dt><dd>{{ tool.source?.baseUrl }}</dd></div> }
+            </dl>
+            <div class="actions">
+              @if (queue() === 'verification' && tool.verificationStatus === 'Pending') {
+                <button type="button" [disabled]="busyToolId() !== null" (click)="runAction(tool, 'verify')">{{ busyToolId() === tool.id ? 'Saving…' : 'Verify' }}</button>
+                <button class="danger" type="button" [disabled]="busyToolId() !== null" (click)="runAction(tool, 'rejectVerification')">Reject verification</button>
+              } @else if (queue() === 'verification' && tool.verificationStatus === 'Rejected') {
+                <button class="secondary" type="button" [disabled]="busyToolId() !== null" (click)="runAction(tool, 'reopenVerification')">Reopen verification</button>
+              } @else if (queue() === 'approval' && tool.verificationStatus === 'Verified' && tool.approvalStatus === 'Pending') {
+                <button type="button" [disabled]="busyToolId() !== null" (click)="runAction(tool, 'approve')">{{ busyToolId() === tool.id ? 'Saving…' : 'Approve' }}</button>
+                <button class="danger" type="button" [disabled]="busyToolId() !== null" (click)="runAction(tool, 'rejectApproval')">Reject approval</button>
+              } @else if (queue() === 'approval' && tool.verificationStatus === 'Verified' && tool.approvalStatus === 'Rejected') {
+                <button class="secondary" type="button" [disabled]="busyToolId() !== null" (click)="runAction(tool, 'reopenApproval')">Reopen approval</button>
+              }
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+</main>

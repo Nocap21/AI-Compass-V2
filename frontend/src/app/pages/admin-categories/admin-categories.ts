@@ -1,0 +1,92 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AdminCategoryService } from '../../services/admin-category.service';
+import type { AdminCategory, AdminCategoryRequest } from '../../models/admin-category';
+
+@Component({
+  selector: 'app-admin-categories',
+  imports: [ReactiveFormsModule, RouterLink],
+  templateUrl: './admin-categories.html',
+  styleUrl: './admin-categories.scss',
+})
+export class AdminCategories {
+  private readonly fb = inject(FormBuilder);
+  private readonly api = inject(AdminCategoryService);
+  readonly categories = signal<AdminCategory[]>([]);
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly notice = signal<string | null>(null);
+  readonly search = signal('');
+  readonly editingId = signal<number | null>(null);
+  readonly formVisible = signal(false);
+  readonly form = this.fb.group({
+    name: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(120)]],
+    description: ['', Validators.maxLength(2000)],
+  });
+
+  constructor() { this.load(); }
+
+  load(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.api.list(this.search()).subscribe({
+      next: (categories) => { this.categories.set(categories); this.loading.set(false); },
+      error: () => { this.error.set('Categories could not be loaded.'); this.loading.set(false); },
+    });
+  }
+
+  searchFor(value: string): void { this.search.set(value); this.load(); }
+
+  startCreate(): void {
+    this.editingId.set(null);
+    this.form.reset({ name: '', description: '' });
+    this.form.enable();
+    this.notice.set(null);
+    this.error.set(null);
+    this.formVisible.set(true);
+  }
+
+  edit(category: AdminCategory): void {
+    this.editingId.set(category.id);
+    this.formVisible.set(true);
+    this.notice.set(null);
+    this.error.set(null);
+    this.form.disable();
+    this.api.get(category.id).subscribe({
+      next: (value) => { this.form.patchValue({ name: value.name, description: value.description ?? '' }); this.form.enable(); },
+      error: () => { this.error.set('This category could not be loaded for editing.'); this.form.enable(); },
+    });
+  }
+
+  cancel(): void { this.formVisible.set(false); this.editingId.set(null); this.form.enable(); }
+
+  submit(): void {
+    if (this.saving()) return;
+    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    const value = this.form.getRawValue();
+    const request: AdminCategoryRequest = {
+      name: value.name?.trim() ?? '',
+      description: value.description?.trim() || null,
+    };
+    this.saving.set(true);
+    this.error.set(null);
+    this.notice.set(null);
+    const id = this.editingId();
+    const save = id === null ? this.api.create(request) : this.api.update(id, request);
+    save.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.formVisible.set(false);
+        this.editingId.set(null);
+        this.notice.set(id === null ? 'Category created.' : 'Category updated. Existing tool links were preserved.');
+        this.load();
+      },
+      error: (response: { error?: { detail?: string; title?: string } }) => {
+        this.saving.set(false);
+        this.error.set(response.error?.detail ?? response.error?.title ?? 'Category could not be saved.');
+      },
+    });
+  }
+}

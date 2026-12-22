@@ -1,0 +1,47 @@
+<main class="admin-shell">
+  <aside class="admin-nav" aria-label="Admin navigation">
+    <h2>Administration</h2>
+    <nav>
+      <a routerLink="/admin">Dashboard</a>
+      <a class="active" routerLink="/admin/tools" aria-current="page">AI Tools</a>
+      <a routerLink="/admin/categories">Categories</a><a routerLink="/admin/review">Review &amp; Approval</a><a routerLink="/admin/publication">Publication</a>
+    </nav>
+  </aside>
+  <section class="admin-content">
+    <header class="page-heading"><div><h1>AI Tools</h1><p>Manage catalog records. Lifecycle states are shown for reference.</p></div><button type="button" (click)="startCreate()">Add AI Tool</button></header>
+
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    @if (error()) { <div class="error" role="alert"><span>{{ error() }}</span><button type="button" (click)="load()">Retry</button></div> }
+    @if (categoryError()) { <p class="error" role="alert"><span>Categories could not be loaded.</span><button type="button" (click)="loadCategories()">Retry categories</button></p> }
+
+    <div class="filters" aria-label="AI tool filters">
+      <label>Search name<input type="search" [value]="search()" (input)="updateFilter('search', $any($event.target).value)" maxlength="100"></label>
+      <label>Verification<select [value]="verificationStatus()" (change)="updateFilter('verificationStatus', $any($event.target).value)"><option value="">All</option>@for (status of verificationStatuses; track status) { <option [value]="status">{{ status }}</option> }</select></label>
+      <label>Approval<select [value]="approvalStatus()" (change)="updateFilter('approvalStatus', $any($event.target).value)"><option value="">All</option>@for (status of approvalStatuses; track status) { <option [value]="status">{{ status }}</option> }</select></label>
+      <label>Publication<select [value]="isPublished()" (change)="updateFilter('isPublished', $any($event.target).value)"><option value="">All</option><option value="true">Published</option><option value="false">Unpublished</option></select></label>
+    </div>
+
+    @if (formVisible()) {
+      <form class="tool-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <h2>{{ editingId() === null ? 'Create AI Tool' : 'Edit AI Tool' }}</h2>
+        <label>Name<input formControlName="name" maxlength="200" required>@if (form.controls.name.touched && form.controls.name.invalid) { <small>Name is required and must include a non-space character (200 characters max).</small> }</label>
+        <label>Short description<textarea formControlName="shortDescription" maxlength="500" required></textarea>@if (form.controls.shortDescription.touched && form.controls.shortDescription.invalid) { <small>Short description is required and must include a non-space character (500 characters max).</small> }</label>
+        <label>Description<textarea formControlName="description" maxlength="4000"></textarea></label>
+        <label>Official URL<input type="url" formControlName="officialUrl" maxlength="2048" required>@if (form.controls.officialUrl.touched && form.controls.officialUrl.invalid) { <small>Enter a valid HTTP or HTTPS URL.</small> }</label>
+        <label>Logo URL<input type="url" formControlName="logoUrl" maxlength="2048">@if (form.controls.logoUrl.touched && form.controls.logoUrl.invalid) { <small>Enter a valid HTTP or HTTPS URL.</small> }</label>
+        <label>Category<select formControlName="categoryId"><option [ngValue]="null">No category</option>@for (category of categories(); track category.id) { <option [ngValue]="category.id">{{ category.name }}</option> }</select>@if (categoriesLoading()) { <small>Loading categories…</small> }</label>
+        <p class="lifecycle-note">Verification, approval, and publication status are managed in later phases.</p>
+        <div class="form-actions"><button type="submit" [disabled]="saving() || form.disabled">{{ saving() ? 'Saving…' : (editingId() === null ? 'Create tool' : 'Save changes') }}</button><button type="button" class="secondary" [disabled]="saving()" (click)="cancelForm()">Cancel</button></div>
+      </form>
+    }
+
+    @if (loading()) { <p role="status">Loading AI tools…</p> }
+    @else if (tools().length === 0) { <p class="empty">No AI tools match these filters.</p> }
+    @else {
+      <div class="table-wrap"><table><thead><tr><th>Tool</th><th>Category</th><th>Verification</th><th>Approval</th><th>Publication</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>@for (tool of tools(); track tool.id) { <tr><td><strong>{{ tool.name }}</strong><small>{{ tool.shortDescription }}</small></td><td>{{ tool.category?.name ?? '—' }}</td><td>{{ tool.verificationStatus }}</td><td>{{ tool.approvalStatus }}</td><td>{{ tool.isPublished ? 'Published' : 'Unpublished' }}</td><td><button type="button" class="secondary" (click)="edit(tool)">Edit</button></td></tr> }</tbody>
+      </table></div>
+      <div class="pagination"><span>{{ totalCount() }} records · Page {{ page() }} of {{ totalPages() }}</span><div><button class="secondary" type="button" [disabled]="page() <= 1 || loading()" (click)="changePage(-1)">Previous</button><button class="secondary" type="button" [disabled]="page() >= totalPages() || loading()" (click)="changePage(1)">Next</button></div></div>
+    }
+  </section>
+</main>
