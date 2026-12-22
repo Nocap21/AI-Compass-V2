@@ -83,14 +83,15 @@ public sealed class AdminLifecycleWorkflowIntegrationTests(IntegrationTestCollec
         Assert.Equal("Pending", verified.ApprovalStatus);
         Assert.False(verified.IsPublished);
 
-        var approved = await ActionToolAsync(client, pending.Id, "approval/approve");
-        Assert.Equal("Approved", approved.ApprovalStatus);
-        Assert.False(approved.IsPublished);
         var rejectedApproval = await ActionToolAsync(client, pending.Id, "approval/reject");
         Assert.Equal("Rejected", rejectedApproval.ApprovalStatus);
         var reopenedApproval = await ActionToolAsync(client, pending.Id, "approval/reopen");
         Assert.Equal("Pending", reopenedApproval.ApprovalStatus);
         Assert.Equal("Verified", reopenedApproval.VerificationStatus);
+
+        var approved = await ActionToolAsync(client, pending.Id, "approval/approve");
+        Assert.Equal("Approved", approved.ApprovalStatus);
+        Assert.False(approved.IsPublished);
 
         var rejectedVerification = await ActionToolAsync(client, published.Id, "verification/reject");
         Assert.Equal("Rejected", rejectedVerification.VerificationStatus);

@@ -307,7 +307,8 @@ public sealed class EmailVerificationIntegrationTests(IntegrationTestCollectionF
                 .SetProperty(item => item.Status, EmailOutboxStatus.Processing)
                 .SetProperty(item => item.ProcessingStartedAt, DateTimeOffset.UtcNow.AddMinutes(-10))
                 .SetProperty(item => item.ClaimId, Guid.NewGuid())
-                .SetProperty(item => item.SentAt, (DateTimeOffset?)null));
+                .SetProperty(item => item.SentAt, (DateTimeOffset?)null)
+                .SetProperty(item => item.CompletedAt, (DateTimeOffset?)null));
         }
 
         var recovered = await WaitForOutboxAsync(helpers, email,

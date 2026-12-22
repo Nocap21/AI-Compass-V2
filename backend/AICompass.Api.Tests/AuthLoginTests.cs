@@ -557,12 +557,18 @@ public sealed class AuthLoginTests
             .GetCustomAttributes(typeof(Microsoft.AspNetCore.Cors.EnableCorsAttribute), inherit: true).SingleOrDefault());
         Assert.NotNull(typeof(AuthController).GetMethod(nameof(AuthController.Logout))!
             .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), inherit: true).SingleOrDefault());
-        Assert.Null(typeof(AuthController).GetMethod(nameof(AuthController.Register))!
+        var registerCors = typeof(AuthController).GetMethod(nameof(AuthController.Register))!
             .GetCustomAttributes(typeof(Microsoft.AspNetCore.Cors.EnableCorsAttribute), inherit: true)
-            .SingleOrDefault());
-        Assert.Null(typeof(AuthController).GetMethod(nameof(AuthController.Me))!
+            .Cast<Microsoft.AspNetCore.Cors.EnableCorsAttribute>()
+            .SingleOrDefault();
+        Assert.NotNull(registerCors);
+        Assert.Equal(AllowedOriginsOptions.CorsPolicyName, registerCors.PolicyName);
+        var meCors = typeof(AuthController).GetMethod(nameof(AuthController.Me))!
             .GetCustomAttributes(typeof(Microsoft.AspNetCore.Cors.EnableCorsAttribute), inherit: true)
-            .SingleOrDefault());
+            .Cast<Microsoft.AspNetCore.Cors.EnableCorsAttribute>()
+            .SingleOrDefault();
+        Assert.NotNull(meCors);
+        Assert.Equal(AllowedOriginsOptions.CorsPolicyName, meCors.PolicyName);
         Assert.NotNull(typeof(AuthController).GetMethod(nameof(AuthController.Refresh))!
             .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), inherit: true)
             .SingleOrDefault());

@@ -22,9 +22,9 @@ public sealed class EmailOutboxWorker(
             {
                 break;
             }
-            catch
+            catch (Exception ex)
             {
-                logger.LogWarning("Email outbox polling failed; the worker will retry on its next poll.");
+                logger.LogWarning(ex, "Email outbox polling failed; the worker will retry on its next poll.");
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

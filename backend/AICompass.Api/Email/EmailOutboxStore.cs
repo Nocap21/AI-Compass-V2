@@ -3,6 +3,7 @@ using AICompass.Api.Data;
 using AICompass.Api.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AICompass.Api.Email;
 
@@ -17,9 +18,16 @@ public sealed class EmailOutboxStore(AICompassDbContext dbContext)
         TimeSpan processingLease,
         CancellationToken cancellationToken)
     {
+        if (dbContext.Database.CurrentTransaction is not null)
+        {
+            throw new InvalidOperationException(
+                "ClaimBatchAsync cannot start a ReadCommitted transaction while another transaction is already active.");
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var connection = (SqlConnection)dbContext.Database.GetDbConnection();
-        await dbContext.Database.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
+        command.Transaction = (SqlTransaction)transaction.GetDbTransaction();
         command.CommandText = """
             UPDATE [dbo].[EmailOutboxMessages]
             SET [Status] = 3,
@@ -40,13 +48,15 @@ public sealed class EmailOutboxStore(AICompassDbContext dbContext)
                        OR ([Status] = 1 AND [ProcessingStartedAt] <= @AbandonedBefore))
                 ORDER BY [CreatedAt], [Id]
             )
-            UPDATE [claimable]
-            SET [Status] = 1,
-                [AttemptCount] = [AttemptCount] + 1,
-                [ProcessingStartedAt] = @Now,
-                [ClaimId] = NEWID()
+            UPDATE [target]
+            SET [target].[Status] = 1,
+                [target].[AttemptCount] = [target].[AttemptCount] + 1,
+                [target].[ProcessingStartedAt] = @Now,
+                [target].[ClaimId] = NEWID()
             OUTPUT inserted.[Id], inserted.[Recipient], inserted.[MessageType],
-                   inserted.[ProtectedPayload], inserted.[AttemptCount], inserted.[ClaimId];
+                   inserted.[ProtectedPayload], inserted.[AttemptCount], inserted.[ClaimId]
+            FROM [dbo].[EmailOutboxMessages] AS [target]
+            INNER JOIN [claimable] ON [target].[Id] = [claimable].[Id];
             """;
         AddParameter(command, "@BatchSize", SqlDbType.Int, batchSize);
         AddParameter(command, "@MaximumAttempts", SqlDbType.Int, maximumAttempts);
@@ -54,13 +64,17 @@ public sealed class EmailOutboxStore(AICompassDbContext dbContext)
         AddParameter(command, "@AbandonedBefore", SqlDbType.DateTimeOffset, now - processingLease);
 
         var messages = new List<ClaimedEmailOutboxMessage>(batchSize);
-        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        await using (var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken))
         {
-            messages.Add(new ClaimedEmailOutboxMessage(
-                reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                reader.GetInt32(4), reader.GetGuid(5)));
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                messages.Add(new ClaimedEmailOutboxMessage(
+                    reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+                    reader.GetInt32(4), reader.GetGuid(5)));
+            }
         }
+
+        await transaction.CommitAsync(cancellationToken);
         return messages;
     }
 

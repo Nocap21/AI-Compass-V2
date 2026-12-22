@@ -36,6 +36,7 @@ public sealed class IdentitySignInTests
             UserName = "ada@example.com",
             Email = "ada@example.com",
             FullName = "Ada Lovelace",
+            EmailConfirmed = true,
         };
 
         var creation = await host.UserManager.CreateAsync(user, "Valid!Password123");
@@ -76,6 +77,7 @@ public sealed class IdentitySignInTests
             UserName = "ada@example.com",
             Email = "ada@example.com",
             FullName = "Ada Lovelace",
+            EmailConfirmed = true,
             LockoutEnabled = true,
         };
         host.Store.Seed(user, "Valid!Password123");

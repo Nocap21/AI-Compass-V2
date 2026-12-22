@@ -58,9 +58,9 @@ public sealed class AuthValidationTests
         var controller = CreateController(new FakeUserManager(), new FakeRegistrationService(
             new RegistrationResult(RegistrationStatus.Accepted)));
 
-        var action = await controller.Register(ValidRegistration());
+        var action = await controller.Register(ValidRegistration(), CancellationToken.None);
 
-        var accepted = Assert.IsType<ObjectResult>(action.Result);
+        var accepted = Assert.IsType<AcceptedResult>(action.Result);
         Assert.Equal(StatusCodes.Status202Accepted, accepted.StatusCode);
         Assert.Equal("If the address can receive email, confirmation instructions will be sent.",
             Assert.IsType<RegistrationAcceptedResponse>(accepted.Value).Message);
@@ -74,9 +74,9 @@ public sealed class AuthValidationTests
         var controller = CreateController(userManager, registrationService);
         var request = ValidRegistration();
 
-        var action = await controller.Register(request);
+        var action = await controller.Register(request, CancellationToken.None);
 
-        var accepted = Assert.IsType<ObjectResult>(action.Result);
+        var accepted = Assert.IsType<AcceptedResult>(action.Result);
         Assert.Equal(StatusCodes.Status202Accepted, accepted.StatusCode);
         Assert.Equal(request, registrationService.RequestPassed);
         Assert.DoesNotContain("Set-Cookie", controller.Response.Headers.Keys);
@@ -93,9 +93,9 @@ public sealed class AuthValidationTests
         var registrationService = new FakeRegistrationService(new RegistrationResult(RegistrationStatus.Accepted));
         var controller = CreateController(userManager, registrationService);
 
-        var action = await controller.Register(request);
+        var action = await controller.Register(request, CancellationToken.None);
 
-        Assert.Equal(StatusCodes.Status202Accepted, Assert.IsType<ObjectResult>(action.Result).StatusCode);
+        Assert.Equal(StatusCodes.Status202Accepted, Assert.IsType<AcceptedResult>(action.Result).StatusCode);
         Assert.NotNull(registrationService.RequestPassed);
         Assert.DoesNotContain(typeof(RegisterRequest).GetProperties(), property => property.Name == "Role");
     }
@@ -106,7 +106,7 @@ public sealed class AuthValidationTests
         var userManager = new FakeUserManager();
         var controller = CreateController(userManager, new FakeRegistrationService(new RegistrationResult(RegistrationStatus.Unavailable)));
 
-        var action = await controller.Register(ValidRegistration());
+        var action = await controller.Register(ValidRegistration(), CancellationToken.None);
 
         var failure = Assert.IsType<ObjectResult>(action.Result);
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, failure.StatusCode);
