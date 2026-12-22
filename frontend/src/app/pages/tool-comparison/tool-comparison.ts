@@ -40,7 +40,10 @@ export class ToolComparison implements OnInit {
 
           return forkJoin(slugs.map((slug) =>
             this.aiToolService.getToolBySlug(slug).pipe(
-              map((tool) => ({ slug, tool }) as ComparisonEntry),
+              map((tool) => {
+                this.comparison.updateName(tool.slug, tool.name);
+                return { slug, tool } as ComparisonEntry;
+              }),
               catchError((error: unknown) => {
                 if (error instanceof HttpErrorResponse && error.status === 404) {
                   return of({ slug, unavailable: true } as ComparisonEntry);

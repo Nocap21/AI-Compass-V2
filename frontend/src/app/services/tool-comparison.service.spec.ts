@@ -1,56 +1,82 @@
 import { ToolComparisonService } from './tool-comparison.service';
 
 describe('ToolComparisonService', () => {
-  beforeEach(() => localStorage.removeItem(ToolComparisonService.storageKey));
-  afterEach(() => localStorage.removeItem(ToolComparisonService.storageKey));
+  beforeEach(() => sessionStorage.removeItem(ToolComparisonService.storageKey));
+  afterEach(() => sessionStorage.removeItem(ToolComparisonService.storageKey));
 
-  it('adds unique slugs, persists only slugs, and enforces the two-tool limit', () => {
+  it('adds unique slugs with names, persists to sessionStorage, and enforces the two-tool limit', () => {
     const service = new ToolComparisonService();
 
-    expect(service.add('word-helper')).toBe('added');
-    expect(service.add('word-helper')).toBe('duplicate');
-    expect(service.add('code-helper')).toBe('added');
-    expect(service.add('third-tool')).toBe('limit');
+    expect(service.add('word-helper', 'Word Helper')).toBe('added');
+    expect(service.add('word-helper', 'Word Helper')).toBe('duplicate');
+    expect(service.count()).toBe(1);
+    expect(service.canCompare()).toBe(false);
+
+    expect(service.add('code-helper', 'Code Helper')).toBe('added');
+    expect(service.add('third-tool', 'Third Tool')).toBe('limit');
+    expect(service.count()).toBe(2);
+    expect(service.canCompare()).toBe(true);
     expect(service.getSelectedSlugs()).toEqual(['word-helper', 'code-helper']);
-    expect(localStorage.getItem(ToolComparisonService.storageKey)).toBe(
-      JSON.stringify(['word-helper', 'code-helper']),
+    expect(service.selectedTools()).toEqual([
+      { slug: 'word-helper', name: 'Word Helper' },
+      { slug: 'code-helper', name: 'Code Helper' },
+    ]);
+    expect(sessionStorage.getItem(ToolComparisonService.storageKey)).toBe(
+      JSON.stringify([
+        { slug: 'word-helper', name: 'Word Helper' },
+        { slug: 'code-helper', name: 'Code Helper' },
+      ]),
     );
   });
 
-  it('removes a selected slug and clears all selections', () => {
+  it('removes a selected slug, replaces a tool, and clears all selections', () => {
     const service = new ToolComparisonService();
-    service.add('word-helper');
-    service.add('code-helper');
+    service.add('word-helper', 'Word Helper');
+    service.add('code-helper', 'Code Helper');
 
-    service.remove('word-helper');
-    expect(service.isSelected('word-helper')).toBe(false);
+    expect(service.replace('word-helper', 'code-helper', 'Code Helper')).toBe('duplicate');
+    expect(service.replace('missing-slug', 'image-helper', 'Image Helper')).toBe('not-found');
+    expect(service.replace('word-helper', 'image-helper', 'Image Helper')).toBe('replaced');
+    expect(service.getSelectedSlugs()).toEqual(['image-helper', 'code-helper']);
+
+    service.remove('image-helper');
+    expect(service.isSelected('image-helper')).toBe(false);
     expect(service.getSelectedSlugs()).toEqual(['code-helper']);
 
     service.clear();
     expect(service.getSelectedSlugs()).toEqual([]);
-    expect(localStorage.getItem(ToolComparisonService.storageKey)).toBe('[]');
+    expect(sessionStorage.getItem(ToolComparisonService.storageKey)).toBe('[]');
   });
 
-  it('restores valid selected slugs after service recreation', () => {
+  it('restores valid selected tools after service recreation within the tab session', () => {
     const first = new ToolComparisonService();
-    first.add('word-helper');
-    first.add('code-helper');
+    first.add('word-helper', 'Word Helper');
+    first.add('code-helper', 'Code Helper');
 
     const restored = new ToolComparisonService();
     expect(restored.getSelectedSlugs()).toEqual(['word-helper', 'code-helper']);
+    expect(restored.selectedTools()).toEqual([
+      { slug: 'word-helper', name: 'Word Helper' },
+      { slug: 'code-helper', name: 'Code Helper' },
+    ]);
   });
 
-  it('ignores malformed and invalid localStorage entries safely', () => {
-    localStorage.setItem(ToolComparisonService.storageKey, '{invalid json');
+  it('ignores malformed and invalid sessionStorage entries safely', () => {
+    sessionStorage.setItem(ToolComparisonService.storageKey, '{invalid json');
     expect(new ToolComparisonService().getSelectedSlugs()).toEqual([]);
 
-    localStorage.setItem(ToolComparisonService.storageKey, JSON.stringify([
-      'word-helper', 7, '', 'word-helper', 'code-helper', 'third-tool',
+    sessionStorage.setItem(ToolComparisonService.storageKey, JSON.stringify([
+      'word-helper', 7, '', 'word-helper', { slug: 'code-helper', name: 'Code Helper' }, 'third-tool',
     ]));
-    expect(new ToolComparisonService().getSelectedSlugs()).toEqual(['word-helper', 'code-helper']);
+    const service = new ToolComparisonService();
+    expect(service.getSelectedSlugs()).toEqual(['word-helper', 'code-helper']);
+    expect(service.selectedTools()).toEqual([
+      { slug: 'word-helper' },
+      { slug: 'code-helper', name: 'Code Helper' },
+    ]);
   });
 
-  it('keeps selections usable when storage reads or writes throw', () => {
+  it('keeps selections usable when sessionStorage reads or writes throw', () => {
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('Storage unavailable');
     });
@@ -60,7 +86,7 @@ describe('ToolComparisonService', () => {
 
     try {
       const service = new ToolComparisonService();
-      expect(service.add('word-helper')).toBe('added');
+      expect(service.add('word-helper', 'Word Helper')).toBe('added');
       expect(service.getSelectedSlugs()).toEqual(['word-helper']);
     } finally {
       getItem.mockRestore();

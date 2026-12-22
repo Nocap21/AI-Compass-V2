@@ -35,7 +35,7 @@ describe('ToolComparison', () => {
   };
 
   beforeEach(async () => {
-    localStorage.removeItem(ToolComparisonService.storageKey);
+    sessionStorage.removeItem(ToolComparisonService.storageKey);
     await TestBed.configureTestingModule({
       imports: [ToolComparison],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -46,7 +46,7 @@ describe('ToolComparison', () => {
 
   afterEach(() => {
     httpTestingController.verify();
-    localStorage.removeItem(ToolComparisonService.storageKey);
+    sessionStorage.removeItem(ToolComparisonService.storageKey);
   });
 
   function render(): ComponentFixture<ToolComparison> {
@@ -98,6 +98,7 @@ describe('ToolComparison', () => {
     expect(page.nativeElement.textContent).toContain('Writing');
     expect(page.nativeElement.textContent).toContain('Not provided');
     expect(page.nativeElement.querySelector('.tool-logo')?.getAttribute('src')).toBe(codeHelper.logoUrl);
+    expect(page.nativeElement.querySelector('.replace-link')?.getAttribute('href')).toContain('/ai-tools?replace=word-helper');
     expect(page.nativeElement.querySelector('.selection-hint')).toBeNull();
   });
 

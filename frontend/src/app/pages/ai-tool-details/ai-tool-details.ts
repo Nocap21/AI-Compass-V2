@@ -91,9 +91,9 @@ export class AiToolDetails implements OnInit {
     this.retry$.next();
   }
 
-  toggleComparison(slug: string): void {
+  toggleComparison(slug: string, name?: string): void {
     if (this.comparison.isSelected(slug)) this.comparison.remove(slug);
-    else this.comparison.add(slug);
+    else this.comparison.add(slug, name);
   }
 
   toggleBookmark(slug: string): void {

@@ -95,6 +95,15 @@
       </label>
     </div>
 
+    @if (replacingSlug) {
+      <div class="comparison-summary replace-banner" role="status">
+        <p>Select another tool from the catalog to replace <strong>{{ replacingSlug }}</strong>.</p>
+        <div>
+          <button type="button" (click)="cancelReplace()">Cancel replace</button>
+        </div>
+      </div>
+    }
+
     @if (comparison.selectedSlugs().length > 0) {
       <div class="comparison-summary" role="status">
         <p>
@@ -106,7 +115,9 @@
           }
         </p>
         <div>
-          <a routerLink="/compare" queryParamsHandling="preserve">Compare selected tools</a>
+          @if (comparison.canCompare()) {
+            <a routerLink="/compare" queryParamsHandling="preserve">Compare selected tools</a>
+          }
           <button type="button" (click)="clearComparison()">Clear selection</button>
         </div>
       </div>
@@ -144,10 +155,14 @@
                 type="button"
                 [class.selected]="comparison.isSelected(tool.slug)"
                 [attr.aria-pressed]="comparison.isSelected(tool.slug)"
-                [disabled]="!comparison.isSelected(tool.slug) && comparison.selectedSlugs().length >= 2"
-                (click)="toggleComparison(tool.slug)"
+                [disabled]="!comparison.isSelected(tool.slug) && comparison.selectedSlugs().length >= 2 && !replacingSlug"
+                (click)="toggleComparison(tool.slug, tool.name)"
               >
-                {{ comparison.isSelected(tool.slug) ? 'Remove comparison' : 'Add to compare' }}
+                @if (replacingSlug && !comparison.isSelected(tool.slug)) {
+                  Replace with this
+                } @else {
+                  {{ comparison.isSelected(tool.slug) ? 'Remove comparison' : 'Add to compare' }}
+                }
               </button>
               <button
                 class="visit-link compare-toggle bookmark-toggle"

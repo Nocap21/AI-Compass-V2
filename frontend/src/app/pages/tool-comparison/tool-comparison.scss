@@ -36,6 +36,9 @@ tbody tr:last-child td { border-bottom: 0; }
 .tool-mark,
 .tool-logo { display: grid; width: 3rem; height: 3rem; place-items: center; border: 1px solid #e3e8ff; border-radius: 0.9rem; background: #f1f3ff; color: #4057ad; font-size: 1.2rem; font-weight: 800; }
 .tool-logo { object-fit: contain; }
+.tool-heading-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.replace-link { display: inline-flex; min-height: 2.2rem; align-items: center; padding: 0.35rem 0.65rem; border: 1px solid var(--color-border); border-radius: 0.65rem; background: #fff; color: var(--color-primary); font-size: 0.8rem; font-weight: 650; text-decoration: none; }
+.replace-link:hover { border-color: #aeb9ef; background: #f7f8ff; }
 .remove-button { min-height: 2.2rem; padding: 0.35rem 0.65rem; font-size: 0.8rem; }
 td a { color: var(--color-primary); font-weight: 700; text-decoration: none; }
 td a:hover { text-decoration: underline; }

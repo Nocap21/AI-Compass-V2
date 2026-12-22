@@ -55,7 +55,7 @@
           type="button"
           [attr.aria-pressed]="comparison.isSelected(tool.slug)"
           [disabled]="!comparison.isSelected(tool.slug) && comparison.selectedSlugs().length >= 2"
-          (click)="toggleComparison(tool.slug)"
+          (click)="toggleComparison(tool.slug, tool.name)"
         >
           {{ comparison.isSelected(tool.slug) ? 'Remove from comparison' : 'Add to comparison' }}
         </button>

@@ -1,0 +1,45 @@
+@if (comparison.count() > 0) {
+  <aside class="comparison-bar" aria-label="Tool comparison selection">
+    <div class="comparison-bar-inner">
+      <div class="selection-info">
+        <span class="selection-badge" aria-live="polite">{{ comparison.count() }}/2</span>
+        <ul class="selected-list">
+          @for (tool of comparison.selectedTools(); track tool.slug) {
+            <li class="selected-chip">
+              <span class="tool-name">{{ tool.name || tool.slug }}</span>
+              <button
+                class="chip-remove"
+                type="button"
+                [attr.aria-label]="'Remove ' + (tool.name || tool.slug) + ' from comparison'"
+                (click)="comparison.remove(tool.slug)"
+              >
+                ×
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+
+      <div class="bar-actions">
+        @if (comparison.canCompare()) {
+          <a class="compare-link" routerLink="/compare" queryParamsHandling="preserve">
+            Compare ({{ comparison.count() }}/2)
+          </a>
+        } @else {
+          <button
+            class="compare-link is-disabled"
+            type="button"
+            disabled
+            aria-disabled="true"
+            title="Select 2 tools to compare"
+          >
+            Compare ({{ comparison.count() }}/2)
+          </button>
+        }
+        <button class="clear-all-button" type="button" (click)="comparison.clear()">
+          Clear All
+        </button>
+      </div>
+    </div>
+  </aside>
+}

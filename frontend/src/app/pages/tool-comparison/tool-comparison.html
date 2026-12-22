@@ -48,14 +48,24 @@
                   } @else {
                     <h2>Tool unavailable</h2>
                   }
-                  <button
-                    class="remove-button"
-                    type="button"
-                    [attr.aria-label]="'Remove ' + (isAvailable(entry) ? entry.tool.name : 'unavailable tool') + ' from comparison'"
-                    (click)="remove(entry.slug)"
-                  >
-                    Remove
-                  </button>
+                  <div class="tool-heading-actions">
+                    <a
+                      class="replace-link"
+                      [routerLink]="['/ai-tools']"
+                      [queryParams]="{ replace: entry.slug }"
+                      [attr.aria-label]="'Replace ' + (isAvailable(entry) ? entry.tool.name : 'unavailable tool') + ' in comparison'"
+                    >
+                      Replace
+                    </a>
+                    <button
+                      class="remove-button"
+                      type="button"
+                      [attr.aria-label]="'Remove ' + (isAvailable(entry) ? entry.tool.name : 'unavailable tool') + ' from comparison'"
+                      (click)="remove(entry.slug)"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
               </th>
             }
@@ -102,11 +112,23 @@
               </td>
             }
           </tr>
+          <tr>
+            <th scope="row">Status</th>
+            @for (entry of entries; track entry.slug) {
+              <td>
+                @if (isAvailable(entry)) { Published }
+                @else { Unavailable (removed or unpublished) }
+              </td>
+            }
+          </tr>
         </tbody>
       </table>
     </div>
     @if (entries.length === 1) {
-      <p class="selection-hint">Select one more tool from the catalog to compare side by side.</p>
+      <p class="selection-hint">
+        Select one more tool from the catalog to compare side by side.
+        <a routerLink="/ai-tools" queryParamsHandling="preserve">Browse AI tools</a>
+      </p>
     }
   }
 </section>

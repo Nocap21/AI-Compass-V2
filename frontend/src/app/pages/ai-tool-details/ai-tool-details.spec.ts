@@ -25,7 +25,7 @@ describe('AiToolDetails', () => {
   };
 
   beforeEach(async () => {
-    localStorage.removeItem(ToolComparisonService.storageKey);
+    sessionStorage.removeItem(ToolComparisonService.storageKey);
     localStorage.removeItem(ToolBookmarkService.storageKey);
     params$.next(convertToParamMap({ slug: 'word-helper' }));
     await TestBed.configureTestingModule({
@@ -44,7 +44,7 @@ describe('AiToolDetails', () => {
 
   afterEach(() => {
     httpTestingController.verify();
-    localStorage.removeItem(ToolComparisonService.storageKey);
+    sessionStorage.removeItem(ToolComparisonService.storageKey);
     localStorage.removeItem(ToolBookmarkService.storageKey);
   });
 

@@ -34,7 +34,7 @@ describe('AiTools', () => {
   ];
 
   beforeEach(async () => {
-    localStorage.removeItem(ToolComparisonService.storageKey);
+    sessionStorage.removeItem(ToolComparisonService.storageKey);
     localStorage.removeItem(ToolBookmarkService.storageKey);
     await TestBed.configureTestingModule({
       imports: [AiTools],
@@ -50,7 +50,7 @@ describe('AiTools', () => {
 
   afterEach(() => {
     httpTestingController.verify();
-    localStorage.removeItem(ToolComparisonService.storageKey);
+    sessionStorage.removeItem(ToolComparisonService.storageKey);
     localStorage.removeItem(ToolBookmarkService.storageKey);
   });
 

@@ -57,6 +57,7 @@ export class AiTools implements OnInit {
   selectedCategoryId: number | null = null;
   sortBy: ToolSortBy = 'name';
   sortDirection: SortDirection = 'asc';
+  replacingSlug: string | null = null;
 
   ngOnInit(): void {
     this.restoreCatalogState();
@@ -192,9 +193,33 @@ export class AiTools implements OnInit {
     this.emitQuery(false, true);
   }
 
-  toggleComparison(slug: string): void {
+  toggleComparison(slug: string, name?: string): void {
+    if (
+      this.replacingSlug &&
+      this.comparison.isSelected(this.replacingSlug) &&
+      slug !== this.replacingSlug &&
+      !this.comparison.isSelected(slug)
+    ) {
+      const result = this.comparison.replace(this.replacingSlug, slug, name);
+      if (result === 'replaced') {
+        this.replacingSlug = null;
+        void this.router.navigate(['/compare']);
+        return;
+      }
+    }
+
     if (this.comparison.isSelected(slug)) this.comparison.remove(slug);
-    else this.comparison.add(slug);
+    else this.comparison.add(slug, name);
+  }
+
+  cancelReplace(): void {
+    this.replacingSlug = null;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { replace: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   clearComparison(): void {
@@ -226,6 +251,8 @@ export class AiTools implements OnInit {
     }
     if (sortBy === 'name' || sortBy === 'createdAt') this.sortBy = sortBy;
     if (sortDirection === 'asc' || sortDirection === 'desc') this.sortDirection = sortDirection;
+    const replaceParam = params.get('replace')?.trim() || null;
+    this.replacingSlug = replaceParam && this.comparison.isSelected(replaceParam) ? replaceParam : null;
   }
 
   private syncCatalogUrl(): void {
@@ -237,6 +264,9 @@ export class AiTools implements OnInit {
       sortBy: this.sortBy === 'name' ? null : this.sortBy,
       sortDirection: this.sortDirection === 'asc' ? null : this.sortDirection,
     };
+    if (this.replacingSlug) {
+      queryParams['replace'] = this.replacingSlug;
+    }
 
     void this.router.navigate([], {
       relativeTo: this.route,
