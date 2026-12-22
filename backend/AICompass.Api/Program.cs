@@ -1,13 +1,122 @@
 using AICompass.Api.Data;
+using AICompass.Api.Models;
+using AICompass.Api.Authorization;
+using AICompass.Api.Services;
+using AICompass.Api.Services.RefreshTokens;
+using AICompass.Api.Authentication;
+using AICompass.Api.Configuration;
+using AICompass.Api.Identity;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.OpenApi;
+using Microsoft.Extensions.Options;
+using AICompass.Api.Email;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
-var builder = WebApplication.CreateBuilder(args);
+var integrationTestConfigurator = Program.IntegrationTestHostConfigurator;
+var builder = integrationTestConfigurator is null
+    ? WebApplication.CreateBuilder(args)
+    : WebApplication.CreateBuilder(new WebApplicationOptions
+    {
+        Args = args,
+        EnvironmentName = "Testing",
+    });
+integrationTestConfigurator?.Invoke(builder);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddProblemDetails();
+var registrationPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:RegistrationPermitLimit") ?? 10;
+if (registrationPermitLimit <= 0)
+    throw new InvalidOperationException("RateLimiting:RegistrationPermitLimit must be positive.");
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("RegistrationAttempts", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = registrationPermitLimit,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            AutoReplenishment = true,
+        }));
+});
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Connection string 'DefaultConnection' is missing. Configure it with .NET User Secrets for Development.");
+}
+
 builder.Services.AddDbContext<AICompassDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(connectionString));
+builder.Services.AddDataProtection();
+builder.Services.AddOptions<EmailOutboxOptions>()
+    .Bind(builder.Configuration.GetSection(EmailOutboxOptions.SectionName))
+    .Validate(options => options.PollInterval > TimeSpan.Zero &&
+                          options.BatchSize is > 0 and <= 100 &&
+                          options.MaximumAttempts > 0 &&
+                          options.InitialRetryDelay > TimeSpan.Zero &&
+                          options.MaximumRetryDelay >= options.InitialRetryDelay &&
+                          options.ProcessingLease > TimeSpan.Zero &&
+                          options.DeliveryTimeout > TimeSpan.Zero &&
+                          options.DeliveryTimeout < options.ProcessingLease,
+        "Email outbox polling, batch, retry, and lease settings are invalid.")
+    .ValidateOnStart();
+builder.Services.AddScoped<IEmailSender, UnconfiguredEmailSender>();
+builder.Services.AddScoped<EmailOutboxStore>();
+builder.Services.AddScoped<EmailOutboxQueue>();
+builder.Services.AddScoped<IEmailOutboxQueue>(provider => provider.GetRequiredService<EmailOutboxQueue>());
+builder.Services.AddScoped<EmailConfirmationMessageFactory>();
+builder.Services.AddScoped<IEmailConfirmationMessageFactory>(provider =>
+    provider.GetRequiredService<EmailConfirmationMessageFactory>());
+builder.Services.AddScoped<IRegistrationService, RegistrationService>();
+builder.Services.AddScoped<EmailOutboxProcessor>();
+builder.Services.AddHostedService<EmailOutboxWorker>();
+builder.Services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
+builder.Services.AddOptions<JwtOptions>()
+    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddOptions<RefreshTokenCookieOptions>()
+    .Bind(builder.Configuration.GetSection(RefreshTokenCookieOptions.SectionName));
+builder.Services.AddSingleton<IValidateOptions<AllowedOriginsOptions>, AllowedOriginsOptionsValidator>();
+builder.Services.AddSingleton<AllowedOriginValidator>();
+builder.Services.AddOptions<AllowedOriginsOptions>()
+    .Bind(builder.Configuration.GetSection(AllowedOriginsOptions.SectionName))
+    .ValidateOnStart();
+var configuredOrigins = builder.Configuration
+    .GetSection(AllowedOriginsOptions.SectionName)
+    .Get<AllowedOriginsOptions>()?.Origins ?? [];
+builder.Services.AddCors(options => options.AddPolicy(AllowedOriginsOptions.CorsPolicyName, policy => policy
+    .WithOrigins(configuredOrigins)
+    .WithMethods("GET", "POST")
+    .WithHeaders("Content-Type", "X-CSRF-TOKEN", "Authorization")
+    .AllowCredentials()));
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "AICompass.Antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.Path = "/api/auth";
+});
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddScoped<IAccessTokenIssuer, AccessTokenIssuer>();
+builder.Services.AddSingleton<IRefreshTokenCodec, RefreshTokenCodec>();
+builder.Services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
+builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+builder.Services.AddSingleton<IConfigureOptions<JwtBearerOptions>, JwtBearerOptionsSetup>();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer();
+builder.Services.AddApplicationAuthorization();
+builder.Services.AddApplicationIdentity();
+builder.Services.AddScoped<IUserValidator<ApplicationUser>, ApplicationUserValidator>();
+builder.Services.AddScoped<ILoginCredentialValidationService, LoginCredentialValidationService>();
 builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo
@@ -19,6 +128,8 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -29,7 +140,17 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseRouting();
+app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program
+{
+    // Installed only while the integration factory creates the minimal host.
+    internal static Action<WebApplicationBuilder>? IntegrationTestHostConfigurator { get; set; }
+}
