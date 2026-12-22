@@ -42,6 +42,31 @@
     </form>
 
     <p class="signup-prompt">Don't have an account? <a class="signup-link" routerLink="/signup">Create one</a></p>
-    <p class="login-note">If you just registered, confirm your email before signing in.</p>
+    <p class="login-note">
+      If you just registered, confirm your email before signing in.
+      <button class="resend-toggle" type="button" (click)="toggleResend()">
+        {{ showResend() ? 'Hide resend form' : 'Resend confirmation email' }}
+      </button>
+    </p>
+
+    @if (showResend()) {
+      <form class="resend-box" [formGroup]="resendForm" (ngSubmit)="submitResend()" novalidate>
+        <div class="form-field">
+          <label for="login-resend-email">Confirmation Email</label>
+          <input id="login-resend-email" type="email" autocomplete="email" placeholder="you@example.com" formControlName="email"
+            [attr.aria-invalid]="resendForm.controls.email.touched && resendForm.controls.email.invalid" />
+          @if (resendForm.controls.email.touched && resendForm.controls.email.hasError('required')) {
+            <span class="field-error">Enter your email address.</span>
+          } @else if (resendForm.controls.email.touched && resendForm.controls.email.hasError('email')) {
+            <span class="field-error">Enter a valid email address.</span>
+          }
+        </div>
+        @if (resendError()) { <p class="form-message" role="alert">{{ resendError() }}</p> }
+        @if (resendSuccess()) { <p class="form-success" role="status">{{ resendSuccess() }}</p> }
+        <button class="resend-button" type="submit" [disabled]="resendLoading()">
+          {{ resendLoading() ? 'Sending…' : 'Send confirmation link' }}
+        </button>
+      </form>
+    }
   </div>
 </section>

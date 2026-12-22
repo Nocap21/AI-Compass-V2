@@ -112,9 +112,55 @@ public sealed class AuthValidationTests
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, failure.StatusCode);
     }
 
+    [Fact]
+    public async Task ResendConfirmation_ReturnsGenericAcceptedResponse()
+    {
+        var resendService = new FakeResendService(new RegistrationResult(RegistrationStatus.Accepted));
+        var controller = CreateController(new FakeUserManager(), resendService: resendService);
+        var request = new ResendConfirmationRequest { Email = "ada@example.com" };
+
+        var action = await controller.ResendConfirmation(request, CancellationToken.None);
+
+        var accepted = Assert.IsType<AcceptedResult>(action.Result);
+        Assert.Equal(StatusCodes.Status202Accepted, accepted.StatusCode);
+        Assert.Equal("If the address can receive email, confirmation instructions will be sent.",
+            Assert.IsType<RegistrationAcceptedResponse>(accepted.Value).Message);
+        Assert.Equal(request, resendService.RequestPassed);
+    }
+
+    [Fact]
+    public async Task ResendConfirmation_ReturnsUnavailableWhenServiceCannotProceed()
+    {
+        var resendService = new FakeResendService(new RegistrationResult(RegistrationStatus.Unavailable));
+        var controller = CreateController(new FakeUserManager(), resendService: resendService);
+
+        var action = await controller.ResendConfirmation(new ResendConfirmationRequest { Email = "ada@example.com" }, CancellationToken.None);
+
+        var failure = Assert.IsType<ObjectResult>(action.Result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, failure.StatusCode);
+    }
+
+    [Fact]
+    public void ResendConfirmation_HasCorsAndRateLimitingAttributes()
+    {
+        var method = typeof(AuthController).GetMethod(nameof(AuthController.ResendConfirmation))!;
+        var cors = method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Cors.EnableCorsAttribute), inherit: true)
+            .Cast<Microsoft.AspNetCore.Cors.EnableCorsAttribute>()
+            .SingleOrDefault();
+        var rateLimit = method.GetCustomAttributes(typeof(Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute), inherit: true)
+            .Cast<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()
+            .SingleOrDefault();
+
+        Assert.NotNull(cors);
+        Assert.Equal(AICompass.Api.Configuration.AllowedOriginsOptions.CorsPolicyName, cors.PolicyName);
+        Assert.NotNull(rateLimit);
+        Assert.Equal("ResendConfirmationAttempts", rateLimit.PolicyName);
+    }
+
     private static AuthController CreateController(
         FakeUserManager userManager,
-        FakeRegistrationService? registrationService = null) =>
+        FakeRegistrationService? registrationService = null,
+        FakeResendService? resendService = null) =>
         new AuthController(
             userManager,
             NullLogger<AuthController>.Instance,
@@ -125,10 +171,22 @@ public sealed class AuthValidationTests
             null!,
             Options.Create(new RefreshTokenCookieOptions()),
             null!,
-            registrationService ?? new FakeRegistrationService(new RegistrationResult(RegistrationStatus.Accepted)))
+            registrationService ?? new FakeRegistrationService(new RegistrationResult(RegistrationStatus.Accepted)),
+            resendService ?? new FakeResendService(new RegistrationResult(RegistrationStatus.Accepted)))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
+
+    private sealed class FakeResendService(RegistrationResult result) : IEmailConfirmationResendService
+    {
+        public ResendConfirmationRequest? RequestPassed { get; private set; }
+
+        public Task<RegistrationResult> ResendAsync(ResendConfirmationRequest request, CancellationToken cancellationToken)
+        {
+            RequestPassed = request;
+            return Task.FromResult(result);
+        }
+    }
 
     private sealed class FakeRegistrationService(RegistrationResult result) : IRegistrationService
     {

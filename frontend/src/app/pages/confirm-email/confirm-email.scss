@@ -1,0 +1,23 @@
+.confirm-page { display: flex; width: min(100% - 2rem, 480px); min-height: calc(100vh - 76px); flex-direction: column; justify-content: center; margin: 0 auto; padding: 3rem 0; }
+.confirm-intro { margin-bottom: 1.5rem; text-align: center; }
+.confirm-mark { display: grid; width: 3rem; height: 3rem; place-items: center; margin: 0 auto 1rem; border-radius: 1rem; background: linear-gradient(145deg, #344eaa, #7886f1); box-shadow: 0 9px 20px rgb(64 83 179 / 22%); color: #fff; font-size: 1.65rem; }
+.eyebrow { margin: 0 0 0.35rem; color: var(--color-primary); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.14em; }
+.confirm-intro h1 { margin: 0; color: var(--color-primary-dark); font-size: 2rem; letter-spacing: -0.05em; }
+.confirm-card { padding: 2rem; border: 1px solid var(--color-border); border-radius: 1.25rem; background: var(--color-surface); box-shadow: var(--shadow-card); }
+.status-copy { margin: 0; color: var(--color-muted); font-size: 0.95rem; text-align: center; }
+.status-success { margin: 0 0 1rem; color: #196845; font-size: 0.92rem; line-height: 1.5; }
+.status-error { margin: 0 0 1rem; color: #a32d35; font-size: 0.92rem; line-height: 1.5; }
+.primary-link { display: inline-flex; width: 100%; min-height: 3rem; align-items: center; justify-content: center; border-radius: 0.7rem; background: linear-gradient(135deg, #2e468f, #596dd0); color: #fff; font-weight: 700; text-decoration: none; }
+.resend-section { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--color-border); }
+.resend-section h2 { margin: 0 0 0.35rem; color: var(--color-text); font-size: 1.05rem; }
+.resend-copy { margin: 0 0 1rem; color: var(--color-muted); font-size: 0.86rem; line-height: 1.45; }
+.form-fields { display: grid; gap: 0.95rem; }
+.form-field { display: grid; gap: 0.4rem; }
+.form-field label { color: #384357; font-size: 0.85rem; font-weight: 650; }
+.form-field input { width: 100%; min-height: 3rem; padding: 0.7rem 0.85rem; border: 1px solid var(--color-border); border-radius: 0.7rem; background: #fff; color: var(--color-text); }
+.field-error { color: #a32d35; font-size: 0.8rem; }
+.confirm-button { min-height: 3rem; border: 0; border-radius: 0.7rem; background: linear-gradient(135deg, #2e468f, #596dd0); color: #fff; cursor: pointer; font-weight: 700; }
+.confirm-button:disabled { cursor: wait; opacity: 0.7; }
+.login-prompt { margin: 1.25rem 0 0; color: var(--color-muted); font-size: 0.88rem; text-align: center; }
+.text-link { color: var(--color-primary); font-weight: 700; text-decoration: none; }
+.text-link:hover { text-decoration: underline; }

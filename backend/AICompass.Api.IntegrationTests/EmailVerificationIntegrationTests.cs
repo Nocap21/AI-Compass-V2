@@ -402,6 +402,88 @@ public sealed class EmailVerificationIntegrationTests(IntegrationTestCollectionF
         Assert.Contains(rows, row => row.Status == EmailOutboxStatus.Processing && row.CompletedAt is null);
     }
 
+    [Fact]
+    public async Task ResendConfirmation_UnconfirmedAccountQueuesFreshOutboxAndUnknownOrConfirmedAccountsAreNoOps()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        using var client = helpers.CreateStatelessHttpsClient();
+
+        // 1. Register unconfirmed user and wait for initial delivery
+        var email = NewEmail();
+        using var regResponse = await RegisterAsync(client, email);
+        Assert.Equal(HttpStatusCode.Accepted, regResponse.StatusCode);
+        var firstMessage = await fixture.Factory!.EmailSender.WaitForMessageAsync(email, TimeSpan.FromSeconds(10));
+        await WaitForOutboxAsync(helpers, email, item => item.Status == EmailOutboxStatus.Sent);
+
+        // 2. Resend confirmation -> generic 202, queues a 2nd outbox message and delivers a fresh token
+        using var resendResponse = await client.PostAsJsonAsync("/api/auth/resend-confirmation", new { Email = email });
+        Assert.Equal(HttpStatusCode.Accepted, resendResponse.StatusCode);
+        var resendBody = await resendResponse.Content.ReadFromJsonAsync<RegistrationBody>();
+        Assert.Equal(GenericRegistrationMessage, resendBody?.Message);
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+        while (DateTimeOffset.UtcNow < deadline && fixture.Factory.EmailSender.GetSentCount(email) < 2)
+        {
+            await Task.Delay(25);
+        }
+        Assert.Equal(2, fixture.Factory.EmailSender.GetSentCount(email));
+
+        var latestMessage = fixture.Factory.EmailSender.SentMessages
+            .Last(m => string.Equals(m.To, email, StringComparison.OrdinalIgnoreCase));
+        var confirmation = ReadConfirmationRequest(latestMessage);
+        using var confirmResponse = await ConfirmAsync(client, confirmation);
+        Assert.Equal(HttpStatusCode.OK, confirmResponse.StatusCode);
+
+        // 3. Resend for already-confirmed account -> generic 202, no new outbox message
+        using var confirmedResend = await client.PostAsJsonAsync("/api/auth/resend-confirmation", new { Email = email });
+        Assert.Equal(HttpStatusCode.Accepted, confirmedResend.StatusCode);
+        Assert.Equal(GenericRegistrationMessage, (await confirmedResend.Content.ReadFromJsonAsync<RegistrationBody>())?.Message);
+        Assert.Equal(2, (await helpers.GetEmailOutboxSnapshotsAsync(email)).Count);
+
+        // 4. Resend for unknown email -> identical generic 202, no outbox message
+        var unknownEmail = NewEmail();
+        using var unknownResend = await client.PostAsJsonAsync("/api/auth/resend-confirmation", new { Email = unknownEmail });
+        Assert.Equal(HttpStatusCode.Accepted, unknownResend.StatusCode);
+        Assert.Equal(GenericRegistrationMessage, (await unknownResend.Content.ReadFromJsonAsync<RegistrationBody>())?.Message);
+        Assert.Empty(await helpers.GetEmailOutboxSnapshotsAsync(unknownEmail));
+    }
+
+    [Fact]
+    public async Task ResendConfirmation_SkipsDuplicateWhenPendingOutboxExists()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        using var client = helpers.CreateStatelessHttpsClient();
+        var confirmedUser = await helpers.CreateUserAsync("User");
+        var email = NewEmail();
+
+        // Create unconfirmed user via registration, then insert a future-scheduled Pending outbox row
+        using var regResponse = await RegisterAsync(client, email);
+        Assert.Equal(HttpStatusCode.Accepted, regResponse.StatusCode);
+        await WaitForOutboxAsync(helpers, email, item => item.Status == EmailOutboxStatus.Sent);
+
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AICompass.Api.Data.AICompassDbContext>();
+            db.EmailOutboxMessages.Add(new EmailOutboxMessage
+            {
+                Id = Guid.NewGuid(),
+                Recipient = email,
+                MessageType = "EmailConfirmation",
+                ProtectedPayload = "pending-placeholder",
+                Status = EmailOutboxStatus.Pending,
+                AttemptCount = 0,
+                CreatedAt = DateTimeOffset.UtcNow,
+                NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(5),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var resendResponse = await client.PostAsJsonAsync("/api/auth/resend-confirmation", new { Email = email });
+        Assert.Equal(HttpStatusCode.Accepted, resendResponse.StatusCode);
+        Assert.Equal(2, (await helpers.GetEmailOutboxSnapshotsAsync(email)).Count);
+        _ = confirmedUser;
+    }
+
     private static readonly string RegistrationPassword = IntegrationTestHelpers.CreateValidPassword();
     private const string GenericRegistrationMessage = "If the address can receive email, confirmation instructions will be sent.";
     private const string GenericRegistrationJson = "{\"message\":\"If the address can receive email, confirmation instructions will be sent.\"}";

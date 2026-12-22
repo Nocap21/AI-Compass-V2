@@ -1,0 +1,47 @@
+<section class="confirm-page" aria-labelledby="confirm-title">
+  <div class="confirm-intro">
+    <span class="confirm-mark" aria-hidden="true">✦</span>
+    <p class="eyebrow">EMAIL VERIFICATION</p>
+    <h1 id="confirm-title">Confirm your email</h1>
+  </div>
+
+  <div class="confirm-card">
+    @switch (state()) {
+      @case ('verifying') {
+        <p class="status-copy" role="status">{{ statusMessage() }}</p>
+      }
+      @case ('success') {
+        <p class="status-success" role="status">{{ statusMessage() }}</p>
+        <a class="primary-link" routerLink="/login">Go to Login</a>
+      }
+      @default {
+        <p class="status-error" role="alert">{{ statusMessage() }}</p>
+
+        <div class="resend-section">
+          <h2>Need a new confirmation link?</h2>
+          <p class="resend-copy">Enter your email address and we'll send fresh instructions if your account is eligible.</p>
+          <form class="form-fields" [formGroup]="resendForm" (ngSubmit)="submitResend()" novalidate>
+            <div class="form-field">
+              <label for="resend-email">Email</label>
+              <input id="resend-email" type="email" autocomplete="email" placeholder="you@example.com" formControlName="email"
+                [attr.aria-invalid]="resendForm.controls.email.touched && resendForm.controls.email.invalid"
+                aria-describedby="resend-email-error" />
+              @if (resendForm.controls.email.touched && resendForm.controls.email.hasError('required')) {
+                <span class="field-error" id="resend-email-error">Enter your email address.</span>
+              } @else if (resendForm.controls.email.touched && resendForm.controls.email.hasError('email')) {
+                <span class="field-error" id="resend-email-error">Enter a valid email address.</span>
+              }
+            </div>
+            @if (resendError()) { <p class="status-error" role="alert">{{ resendError() }}</p> }
+            @if (resendSuccess()) { <p class="status-success" role="status">{{ resendSuccess() }}</p> }
+            <button class="confirm-button" type="submit" [disabled]="resendLoading()">
+              {{ resendLoading() ? 'Sending…' : 'Resend confirmation email' }}
+            </button>
+          </form>
+        </div>
+
+        <p class="login-prompt">Already confirmed? <a class="text-link" routerLink="/login">Login</a></p>
+      }
+    }
+  </div>
+</section>

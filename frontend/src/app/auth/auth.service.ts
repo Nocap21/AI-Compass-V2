@@ -6,12 +6,15 @@ import { API_BASE_URL } from '../config/api.config';
 import { AUTHENTICATED_API_REQUEST, SKIP_AUTH_REFRESH } from './auth-http-context';
 import type {
   AuthenticatedUser,
+  ConfirmEmailRequest,
+  ConfirmEmailResponse,
   CsrfTokenResponse,
   CurrentUserResponse,
   LoginRequest,
   LoginResponse,
   RegisterRequest,
   RegistrationAcceptedResponse,
+  ResendConfirmationRequest,
 } from './auth.models';
 
 @Injectable({ providedIn: 'root' })
@@ -39,6 +42,20 @@ export class AuthService {
   async register(request: RegisterRequest): Promise<string> {
     const response = await firstValueFrom(this.http.post<RegistrationAcceptedResponse>(
       this.endpoint('register'), request, { withCredentials: true },
+    ));
+    return response.message;
+  }
+
+  async confirmEmail(request: ConfirmEmailRequest): Promise<string> {
+    const response = await firstValueFrom(this.http.post<ConfirmEmailResponse>(
+      this.endpoint('confirm-email'), request, { withCredentials: true },
+    ));
+    return response.message;
+  }
+
+  async resendConfirmation(request: ResendConfirmationRequest): Promise<string> {
+    const response = await firstValueFrom(this.http.post<RegistrationAcceptedResponse>(
+      this.endpoint('resend-confirmation'), request, { withCredentials: true },
     ));
     return response.message;
   }

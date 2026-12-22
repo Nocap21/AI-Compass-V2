@@ -44,3 +44,16 @@ export interface CsrfTokenResponse {
 export interface ValidationProblemResponse {
   errors?: Record<string, string[]>;
 }
+
+export interface ConfirmEmailRequest {
+  userId: string;
+  token: string;
+}
+
+export interface ConfirmEmailResponse {
+  message: string;
+}
+
+export interface ResendConfirmationRequest {
+  email: string;
+}

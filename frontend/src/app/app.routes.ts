@@ -3,6 +3,7 @@ import { MainLayout } from './layout/main-layout/main-layout';
 import { Home } from './pages/home/home';
 import { AiTools } from './pages/ai-tools/ai-tools';
 import { Login } from './pages/login/login';
+import { ConfirmEmail } from './pages/confirm-email/confirm-email';
 import { AiToolDetails } from './pages/ai-tool-details/ai-tool-details';
 import { Signup } from './pages/signup/signup';
 import { ToolComparison } from './pages/tool-comparison/tool-comparison';
@@ -58,6 +59,10 @@ export const routes: Routes = [
       {
         path: 'signup',
         component: Signup,
+      },
+      {
+        path: 'confirm-email',
+        component: ConfirmEmail,
       },
     ],
   },

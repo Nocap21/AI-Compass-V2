@@ -31,7 +31,8 @@ public sealed class AuthController(
     AllowedOriginValidator allowedOriginValidator,
     IOptions<RefreshTokenCookieOptions> refreshTokenCookieOptions,
     IWebHostEnvironment environment,
-    IRegistrationService? registrationService = null) : ControllerBase
+    IRegistrationService? registrationService = null,
+    IEmailConfirmationResendService? resendConfirmationService = null) : ControllerBase
 {
     private const string RefreshTokenCookieName = "refreshToken";
     private const string LoginCompensationReason = "LoginAccessTokenIssuanceFailed";
@@ -354,6 +355,28 @@ public sealed class AuthController(
             return ConfirmationRejected();
 
         return Ok(new { Message = "Email confirmation completed." });
+    }
+
+    [EnableCors(AllowedOriginsOptions.CorsPolicyName)]
+    [EnableRateLimiting("ResendConfirmationAttempts")]
+    [HttpPost("resend-confirmation")]
+    [ProducesResponseType<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<RegistrationAcceptedResponse>> ResendConfirmation(
+        ResendConfirmationRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (resendConfirmationService is null)
+            return RegistrationUnavailable();
+
+        var result = await resendConfirmationService.ResendAsync(request, cancellationToken);
+        if (result.Status == RegistrationStatus.Unavailable)
+            return RegistrationUnavailable();
+
+        Response.Headers.CacheControl = "no-store";
+        return Accepted(new RegistrationAcceptedResponse(
+            "If the address can receive email, confirmation instructions will be sent."));
     }
 
     private BadRequestObjectResult ConfirmationRejected() => BadRequest(new ProblemDetails
