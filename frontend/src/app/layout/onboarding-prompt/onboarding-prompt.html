@@ -1,0 +1,81 @@
+@if (recommendationService.needsOnboarding()) {
+  <div class="onboarding-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+    <div class="onboarding-dialog">
+      <header class="onboarding-header">
+        <span class="eyebrow">PERSONALIZE YOUR DISCOVERY</span>
+        <h2 id="onboarding-title">What AI tools are you looking for?</h2>
+        <p>Select categories or use cases to tailor your homepage recommendations. You can update or skip this anytime.</p>
+      </header>
+
+      @if (optionsLoading()) {
+        <p class="onboarding-status" role="status">Loading categories and use cases…</p>
+      } @else if (optionsError()) {
+        <div class="onboarding-status" role="alert">
+          <p>Could not load preference options.</p>
+          <button class="secondary-button" type="button" (click)="loadOptions()">Retry</button>
+        </div>
+      } @else {
+        <div class="onboarding-section">
+          <h3>Categories</h3>
+          @if (categories().length === 0) {
+            <p class="empty-hint">No active categories available yet.</p>
+          } @else {
+            <div class="chip-grid">
+              @for (category of categories(); track category.id) {
+                <button
+                  class="choice-chip"
+                  type="button"
+                  [class.selected]="selectedCategoryIds().includes(category.id)"
+                  [attr.aria-pressed]="selectedCategoryIds().includes(category.id)"
+                  (click)="toggleCategory(category.id)"
+                >
+                  {{ category.name }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="onboarding-section">
+          <h3>Use cases</h3>
+          <div class="chip-grid">
+            @for (useCase of useCases(); track useCase.id) {
+              <button
+                class="choice-chip"
+                type="button"
+                [class.selected]="selectedUseCaseIds().includes(useCase.id)"
+                [attr.aria-pressed]="selectedUseCaseIds().includes(useCase.id)"
+                (click)="toggleUseCase(useCase.id)"
+              >
+                {{ useCase.name }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (errorMessage()) {
+        <p class="onboarding-error" role="alert">{{ errorMessage() }}</p>
+      }
+
+      <footer class="onboarding-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="saving() || skipping()"
+          (click)="skip()"
+        >
+          {{ skipping() ? 'Skipping…' : 'Skip for now' }}
+        </button>
+        <button
+          class="primary-button"
+          type="button"
+          [disabled]="saving() || skipping() || !hasSelection()"
+          (click)="save()"
+        >
+          {{ saving() ? 'Saving…' : 'Save preferences' }}
+        </button>
+      </footer>
+    </div>
+  </div>
+}

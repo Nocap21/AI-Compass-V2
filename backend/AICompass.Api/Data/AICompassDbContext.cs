@@ -28,6 +28,18 @@ public class AICompassDbContext : IdentityDbContext<ApplicationUser, IdentityRol
 
     public DbSet<CollectionItem> CollectionItems => Set<CollectionItem>();
 
+    public DbSet<UseCase> UseCases => Set<UseCase>();
+
+    public DbSet<ToolUseCase> ToolUseCases => Set<ToolUseCase>();
+
+    public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
+
+    public DbSet<UserCategoryPreference> UserCategoryPreferences => Set<UserCategoryPreference>();
+
+    public DbSet<UserUseCasePreference> UserUseCasePreferences => Set<UserUseCasePreference>();
+
+    public DbSet<UserBrowsingHistory> UserBrowsingHistory => Set<UserBrowsingHistory>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -296,3 +296,128 @@
   .visual-card strong { font-size: 0.75rem; }
   .visual-card small { font-size: 0.62rem; }
 }
+
+.recommendations-section {
+  padding-top: 4rem;
+}
+
+.recommendation-state {
+  padding: 2rem 1.25rem;
+  border: 1px dashed #cdd4e2;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.recommendation-state p {
+  margin: 0 0 1rem;
+}
+
+.recommendation-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.secondary-button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: #fff;
+  color: var(--color-primary-dark);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.secondary-button:hover {
+  border-color: #aeb9ef;
+  background: #f7f8ff;
+}
+
+.recommendations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.25rem;
+}
+
+.recommendation-card {
+  display: flex;
+  flex-direction: column;
+  padding: 1.35rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.rec-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.rec-mark,
+.rec-logo {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e3e8ff;
+  border-radius: 0.85rem;
+  background: #f1f3ff;
+  color: #4057ad;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.rec-logo {
+  object-fit: contain;
+}
+
+.rec-category {
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: #f1f3fa;
+  color: #59657a;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.recommendation-card h3 {
+  margin: 0.9rem 0 0.4rem;
+  color: var(--color-text);
+  font-size: 1.15rem;
+}
+
+.recommendation-card p {
+  margin: 0 0 1.2rem;
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+
+.rec-details-link {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: auto;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.65rem;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rec-details-link:hover {
+  background: var(--color-primary-dark);
+}

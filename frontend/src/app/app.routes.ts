@@ -10,6 +10,7 @@ import { ToolComparison } from './pages/tool-comparison/tool-comparison';
 import { Bookmarks } from './pages/bookmarks/bookmarks';
 import { Collections } from './pages/collections/collections';
 import { CollectionDetails } from './pages/collection-details/collection-details';
+import { Preferences } from './pages/preferences/preferences';
 import { adminGuard, authGuard } from './auth/auth.guard';
 import { AdminDashboard } from './pages/admin-dashboard/admin-dashboard';
 import { AdminTools } from './pages/admin-tools/admin-tools';
@@ -50,6 +51,11 @@ export const routes: Routes = [
       {
         path: 'collections',
         component: Collections,
+        canActivate: [authGuard],
+      },
+      {
+        path: 'preferences',
+        component: Preferences,
         canActivate: [authGuard],
       },
       {

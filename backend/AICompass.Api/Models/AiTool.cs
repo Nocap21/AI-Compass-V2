@@ -52,4 +52,6 @@ public sealed class AiTool
     public DateTimeOffset? UpdatedAt { get; set; }
 
     public DateTimeOffset? PublishedAt { get; set; }
+
+    public ICollection<ToolUseCase> ToolUseCases { get; set; } = [];
 }

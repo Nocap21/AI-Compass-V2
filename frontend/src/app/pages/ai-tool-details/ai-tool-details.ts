@@ -8,6 +8,7 @@ import { AuthService } from '../../auth/auth.service';
 import type { ToolDetail } from '../../models/tool-detail';
 import { AiToolService } from '../../services/ai-tool.service';
 import { CollectionService } from '../../services/collection.service';
+import { RecommendationService } from '../../services/recommendation.service';
 import { ToolComparisonService } from '../../services/tool-comparison.service';
 import { ToolBookmarkService } from '../../services/tool-bookmark.service';
 
@@ -24,6 +25,7 @@ export class AiToolDetails implements OnInit {
   readonly comparison = inject(ToolComparisonService);
   readonly bookmarks = inject(ToolBookmarkService);
   readonly collectionService = inject(CollectionService);
+  private readonly recommendationService = inject(RecommendationService);
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly aiToolService = inject(AiToolService);
@@ -74,6 +76,7 @@ export class AiToolDetails implements OnInit {
           this.tool = result.tool;
           this.error = false;
           this.notFound = false;
+          this.recommendationService.recordToolView(result.tool.slug);
         } else if (result.error instanceof HttpErrorResponse && result.error.status === 404) {
           this.tool = null;
           this.error = false;

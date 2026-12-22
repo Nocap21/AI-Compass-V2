@@ -547,6 +547,279 @@ namespace AICompass.Api.Data.Migrations
                     b.ToTable("ToolSources", (string)null);
                 });
 
+            modelBuilder.Entity("AICompass.Api.Models.ToolUseCase", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AiToolId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UseCaseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UseCaseId")
+                        .HasDatabaseName("IX_ToolUseCases_UseCaseId");
+
+                    b.HasIndex("AiToolId", "UseCaseId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ToolUseCases_AiToolId_UseCaseId");
+
+                    b.ToTable("ToolUseCases", (string)null);
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UseCase", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("DisplayOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UseCases_Slug");
+
+                    b.ToTable("UseCases", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Description = "Generate articles, social posts, marketing copy, and multimedia.",
+                            DisplayOrder = 1,
+                            Name = "Content Creation",
+                            Slug = "content-creation"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Description = "Write, review, debug, and refactor software.",
+                            DisplayOrder = 2,
+                            Name = "Coding",
+                            Slug = "coding"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Description = "Synthesize sources, papers, and web knowledge.",
+                            DisplayOrder = 3,
+                            Name = "Research",
+                            Slug = "research"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Description = "Study concepts, practice skills, and get tutoring.",
+                            DisplayOrder = 4,
+                            Name = "Learning",
+                            Slug = "learning"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Description = "Automate repetitive workflows and integrations.",
+                            DisplayOrder = 5,
+                            Name = "Automation",
+                            Slug = "automation"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Description = "Create UI mockups, graphics, and visual assets.",
+                            DisplayOrder = 6,
+                            Name = "Design",
+                            Slug = "design"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Description = "Organize tasks, notes, meetings, and daily work.",
+                            DisplayOrder = 7,
+                            Name = "Productivity",
+                            Slug = "productivity"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Description = "Draft, edit, proofread, and polish written communication.",
+                            DisplayOrder = 8,
+                            Name = "Writing",
+                            Slug = "writing"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Description = "Analyze datasets, build charts, and surface insights.",
+                            DisplayOrder = 9,
+                            Name = "Data Analysis",
+                            Slug = "data-analysis"
+                        });
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserBrowsingHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AiToolId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset>("ViewedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AiToolId");
+
+                    b.HasIndex("UserId", "AiToolId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UserBrowsingHistory_UserId_AiToolId");
+
+                    b.HasIndex("UserId", "ViewedAt")
+                        .HasDatabaseName("IX_UserBrowsingHistory_UserId_ViewedAt");
+
+                    b.ToTable("UserBrowsingHistory", (string)null);
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserCategoryPreference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("IX_UserCategoryPreferences_CategoryId");
+
+                    b.HasIndex("UserId", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UserCategoryPreferences_UserId_CategoryId");
+
+                    b.ToTable("UserCategoryPreferences", (string)null);
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserPreference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("BrowsingHistoryEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("OnboardingCompleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("OnboardingSkipped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UserPreferences_UserId");
+
+                    b.ToTable("UserPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UserPreferences_UpdatedAtAfterCreated", "[UpdatedAt] >= [CreatedAt]");
+                        });
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserUseCasePreference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("UseCaseId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UseCaseId")
+                        .HasDatabaseName("IX_UserUseCasePreferences_UseCaseId");
+
+                    b.HasIndex("UserId", "UseCaseId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UserUseCasePreferences_UserId_UseCaseId");
+
+                    b.ToTable("UserUseCasePreferences", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
                     b.Property<string>("Id")
@@ -764,6 +1037,93 @@ namespace AICompass.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("AICompass.Api.Models.ToolUseCase", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.AiTool", "AiTool")
+                        .WithMany("ToolUseCases")
+                        .HasForeignKey("AiToolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AICompass.Api.Models.UseCase", "UseCase")
+                        .WithMany()
+                        .HasForeignKey("UseCaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AiTool");
+
+                    b.Navigation("UseCase");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserBrowsingHistory", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.AiTool", "AiTool")
+                        .WithMany()
+                        .HasForeignKey("AiToolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AICompass.Api.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AiTool");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserCategoryPreference", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AICompass.Api.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserPreference", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.UserUseCasePreference", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.UseCase", "UseCase")
+                        .WithMany()
+                        .HasForeignKey("UseCaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AICompass.Api.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("UseCase");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -813,6 +1173,11 @@ namespace AICompass.Api.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.AiTool", b =>
+                {
+                    b.Navigation("ToolUseCases");
                 });
 
             modelBuilder.Entity("AICompass.Api.Models.Category", b =>
