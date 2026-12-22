@@ -1,0 +1,157 @@
+using System.Security.Cryptography;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using AICompass.Api.Authentication;
+using AICompass.Api.Configuration;
+using AICompass.Api.Models;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.IdentityModel.Tokens;
+using AICompass.Api.Email;
+using AICompass.Api.Services;
+
+namespace AICompass.Api.IntegrationTests;
+
+public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Program>
+{
+    public const string AllowedOrigin = "https://frontend.integration.test";
+    public RecordingEmailSender EmailSender { get; } = new();
+
+    private readonly SqlServerIntegrationFixture database;
+    private readonly string signingKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(JwtOptionsValidator.MinimumSigningKeyBytes));
+    private readonly IReadOnlyDictionary<string, string?> testSettings;
+    private readonly Action<WebApplicationBuilder> startupConfigurator;
+    private bool startupConfigurationApplied;
+
+    public IntegrationTestApplicationFactory(SqlServerIntegrationFixture database)
+    {
+        this.database = database ?? throw new ArgumentNullException(nameof(database));
+        SqlServerIntegrationFixture.ValidateOwnedDatabase(database.ConnectionString, database.DatabaseName,
+            database.Endpoint ?? throw new InvalidOperationException("The fixture endpoint was not validated."));
+        testSettings = CreateTestSettings(database.ConnectionString, signingKey);
+        startupConfigurator = builder =>
+        {
+            ApplyTestConfiguration(builder.Configuration, testSettings);
+            startupConfigurationApplied = true;
+        };
+
+        ClientOptions.BaseAddress = new Uri("https://localhost");
+        ClientOptions.AllowAutoRedirect = false;
+        ClientOptions.HandleCookies = true;
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton(EmailSender);
+            services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<RecordingEmailSender>());
+            services.AddSingleton<RegistrationMessageFactoryFailureSwitch>();
+            services.RemoveAll<IEmailConfirmationMessageFactory>();
+            services.AddScoped<IEmailConfirmationMessageFactory, IntegrationTestEmailConfirmationMessageFactory>();
+            services.AddSingleton<OutboxPersistenceFailureSwitch>();
+            services.RemoveAll<IEmailOutboxQueue>();
+            services.AddScoped<IEmailOutboxQueue, IntegrationTestEmailOutboxQueue>();
+            services.Configure<EmailOutboxOptions>(options =>
+            {
+                options.PollInterval = TimeSpan.FromMilliseconds(100);
+                options.MaximumAttempts = 3;
+                options.InitialRetryDelay = TimeSpan.FromMilliseconds(100);
+                options.MaximumRetryDelay = TimeSpan.FromMilliseconds(250);
+                options.ProcessingLease = TimeSpan.FromSeconds(2);
+                options.DeliveryTimeout = TimeSpan.FromSeconds(1);
+                options.BatchSize = 10;
+            });
+            services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromSeconds(15));
+        });
+    }
+
+    public void StartHostWithIsolatedConfiguration()
+    {
+        if (Program.IntegrationTestHostConfigurator is not null)
+            throw new InvalidOperationException("An integration-test host configuration is already being applied.");
+
+        startupConfigurationApplied = false;
+        Program.IntegrationTestHostConfigurator = startupConfigurator;
+        try
+        {
+            _ = Services;
+            if (!startupConfigurationApplied)
+                throw new InvalidOperationException("The isolated integration-test configuration was not applied during application startup.");
+        }
+        finally
+        {
+            if (ReferenceEquals(Program.IntegrationTestHostConfigurator, startupConfigurator))
+                Program.IntegrationTestHostConfigurator = null;
+        }
+    }
+
+    internal static IReadOnlyDictionary<string, string?> CreateTestSettings(string connectionString, string signingKey) =>
+        new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = connectionString,
+            ["Jwt:Issuer"] = JwtOptionsValidator.ApprovedIssuer,
+            ["Jwt:Audience"] = JwtOptionsValidator.ApprovedAudience,
+            ["Jwt:AccessTokenLifetimeMinutes"] = JwtOptionsValidator.ApprovedAccessTokenLifetimeMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["Jwt:SigningKey"] = signingKey,
+            ["AllowedOrigins:Origins:0"] = AllowedOrigin,
+            ["RefreshTokenCookie:SecureInDevelopment"] = "true",
+            ["RateLimiting:RegistrationPermitLimit"] = "1000",
+        };
+
+    internal static void ApplyTestConfiguration(
+        IConfigurationBuilder configuration,
+        IReadOnlyDictionary<string, string?> testSettings)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(testSettings);
+
+        // The app's CORS policy binds the origins array directly from IConfiguration.
+        // Clearing all lower-priority providers prevents inherited indexed origins,
+        // settings, or User Secrets from leaking into the integration-test host.
+        configuration.Sources.Clear();
+        configuration.AddInMemoryCollection(testSettings);
+    }
+
+    public HttpClient CreatePersistentCookieClient() => CreateClient(new WebApplicationFactoryClientOptions
+    {
+        BaseAddress = new Uri("https://localhost"),
+        AllowAutoRedirect = false,
+        HandleCookies = true,
+    });
+
+    internal string CreateAccessTokenForTests(
+        ApplicationUser user,
+        DateTimeOffset notBefore,
+        DateTimeOffset expiresAt,
+        string? signingKeyOverride = null,
+        string? issuerOverride = null,
+        string? audienceOverride = null,
+        params string[] roles)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, user.Id),
+            new(JwtRegisteredClaimNames.Email, user.Email!),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+        };
+        claims.AddRange(roles.Select(role => new Claim(JwtClaimTypes.Role, role)));
+        var key = new SymmetricSecurityKey(Convert.FromBase64String(signingKeyOverride ?? signingKey));
+        var token = new JwtSecurityToken(
+            issuer: issuerOverride ?? JwtOptionsValidator.ApprovedIssuer,
+            audience: audienceOverride ?? JwtOptionsValidator.ApprovedAudience,
+            claims: claims,
+            notBefore: notBefore.UtcDateTime,
+            expires: expiresAt.UtcDateTime,
+            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+}
