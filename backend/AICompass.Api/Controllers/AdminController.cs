@@ -7,9 +7,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
+using System.Linq.Expressions;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Data;
 
 namespace AICompass.Api.Controllers;
 
@@ -126,15 +127,37 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
 
     [HttpGet("tools")]
     [ProducesResponseType<PagedResponse<AdminAiToolDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResponse<AdminAiToolDto>>> GetTools(
         [FromQuery] AdminToolListQuery query,
         CancellationToken cancellationToken)
     {
+        var sortBy = (query.SortBy ?? "name").Trim();
+        var sortDirection = (query.SortDirection ?? "asc").Trim();
+        if (!IsAllowedSortBy(sortBy))
+        {
+            ModelState.AddModelError(nameof(query.SortBy), "Sort by must be 'name' or 'createdAt'.");
+        }
+
+        if (!IsAllowedSortDirection(sortDirection))
+        {
+            ModelState.AddModelError(nameof(query.SortDirection), "Sort direction must be 'asc' or 'desc'.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
         var tools = dbContext.AiTools.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var search = query.Search.Trim();
-            tools = tools.Where(tool => tool.Name.Contains(search));
+            tools = tools.Where(tool =>
+                tool.Name.Contains(search) ||
+                tool.ShortDescription.Contains(search) ||
+                tool.OfficialUrl.Contains(search) ||
+                (tool.ExternalReferenceId != null && tool.ExternalReferenceId.Contains(search)));
         }
         if (query.VerificationStatus is { } verificationStatus)
             tools = tools.Where(tool => tool.VerificationStatus == verificationStatus);
@@ -142,41 +165,66 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
             tools = tools.Where(tool => tool.ApprovalStatus == approvalStatus);
         if (query.IsPublished is { } isPublished)
             tools = tools.Where(tool => tool.IsPublished == isPublished);
+        if (query.AcquisitionMethod is { } acquisitionMethod)
+            tools = tools.Where(tool => tool.AcquisitionMethod == acquisitionMethod);
+        if (query.SourceId is { } sourceId)
+            tools = tools.Where(tool => tool.SourceId == sourceId);
 
         var totalCount = await tools.CountAsync(cancellationToken);
-        var items = await tools.OrderBy(tool => tool.Name).ThenBy(tool => tool.Id)
+        var descending = sortDirection.Equals("desc", StringComparison.OrdinalIgnoreCase);
+        var items = await OrderTools(tools, sortBy, descending)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
-            .Select(tool => new AdminAiToolDto(
-                tool.Id, tool.Name, tool.Slug, tool.ShortDescription, tool.Description,
-                tool.OfficialUrl, tool.LogoUrl,
-                tool.Category == null ? null : new PublicCategoryDto(
-                    tool.Category.Id, tool.Category.Name, tool.Category.Slug, tool.Category.Description),
-                tool.VerificationStatus.ToString(), tool.ApprovalStatus.ToString(), tool.IsPublished,
-                tool.CreatedAt, tool.UpdatedAt, tool.AcquisitionMethod.ToString(), tool.ExternalReferenceId,
-                tool.SourceUrl, tool.Source == null ? null : new AdminToolSourceDto(
-                    tool.Source.Id, tool.Source.Name, tool.Source.SourceType.ToString(), tool.Source.BaseUrl), tool.PublishedAt))
+            .Select(ToAdminAiToolDto)
             .ToListAsync(cancellationToken);
         return Ok(new PagedResponse<AdminAiToolDto>(items, query.Page, query.PageSize, totalCount,
             (int)Math.Ceiling(totalCount / (double)query.PageSize)));
     }
 
     [HttpGet("tools/{id:int}")]
-    [ProducesResponseType<AdminAiToolDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<AdminAiToolDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AdminAiToolDto>> GetTool(int id, CancellationToken cancellationToken)
+    public async Task<ActionResult<AdminAiToolDetailDto>> GetTool(int id, CancellationToken cancellationToken)
     {
         var tool = await dbContext.AiTools.AsNoTracking().Where(item => item.Id == id)
-            .Select(item => new AdminAiToolDto(
-                item.Id, item.Name, item.Slug, item.ShortDescription, item.Description,
-                item.OfficialUrl, item.LogoUrl,
-                item.Category == null ? null : new PublicCategoryDto(
-                    item.Category.Id, item.Category.Name, item.Category.Slug, item.Category.Description),
-                item.VerificationStatus.ToString(), item.ApprovalStatus.ToString(), item.IsPublished,
-                item.CreatedAt, item.UpdatedAt, item.AcquisitionMethod.ToString(), item.ExternalReferenceId,
-                item.SourceUrl, item.Source == null ? null : new AdminToolSourceDto(
-                    item.Source.Id, item.Source.Name, item.Source.SourceType.ToString(), item.Source.BaseUrl), item.PublishedAt))
+            .Select(item => new
+            {
+                Dto = new AdminAiToolDto(
+                    item.Id, item.Name, item.Slug, item.ShortDescription, item.Description,
+                    item.OfficialUrl, item.LogoUrl,
+                    item.Category == null ? null : new PublicCategoryDto(
+                        item.Category.Id, item.Category.Name, item.Category.Slug, item.Category.Description),
+                    item.VerificationStatus.ToString(), item.ApprovalStatus.ToString(), item.IsPublished,
+                    item.CreatedAt, item.UpdatedAt, item.AcquisitionMethod.ToString(), item.ExternalReferenceId,
+                    item.SourceUrl, item.Source == null ? null : new AdminToolSourceDto(
+                        item.Source.Id, item.Source.Name, item.Source.SourceType.ToString(), item.Source.BaseUrl), item.PublishedAt),
+                item.NormalizedOfficialUrl,
+            })
             .SingleOrDefaultAsync(cancellationToken);
-        return tool is null ? NotFound() : Ok(tool);
+
+        if (tool is null)
+        {
+            return NotFound();
+        }
+
+        var provenance = await dbContext.AcquisitionJobItems
+            .AsNoTracking()
+            .Where(item => item.AiToolId == id && item.Outcome == AcquisitionItemOutcome.Created)
+            .OrderBy(item => item.Id)
+            .Select(item => new AdminToolAcquisitionProvenanceDto(
+                item.AcquisitionJobId,
+                item.RawUrl,
+                item.ProcessedAt,
+                item.Message))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var dto = tool.Dto;
+        return Ok(new AdminAiToolDetailDto(
+            dto.Id, dto.Name, dto.Slug, dto.ShortDescription, dto.Description,
+            dto.OfficialUrl, dto.LogoUrl, dto.Category,
+            dto.VerificationStatus, dto.ApprovalStatus, dto.IsPublished,
+            dto.CreatedAt, dto.UpdatedAt, dto.AcquisitionMethod, dto.ExternalReferenceId,
+            dto.SourceUrl, dto.Source, dto.PublishedAt,
+            tool.NormalizedOfficialUrl, provenance));
     }
 
     [HttpPost("tools")]
@@ -462,17 +510,42 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
                 category.AiTools.Count(), category.CreatedAt, category.UpdatedAt))
             .SingleOrDefaultAsync(cancellationToken);
 
+    private static readonly Expression<Func<AiTool, AdminAiToolDto>> ToAdminAiToolDto = item => new AdminAiToolDto(
+        item.Id, item.Name, item.Slug, item.ShortDescription, item.Description,
+        item.OfficialUrl, item.LogoUrl,
+        item.Category == null ? null : new PublicCategoryDto(
+            item.Category.Id, item.Category.Name, item.Category.Slug, item.Category.Description),
+        item.VerificationStatus.ToString(), item.ApprovalStatus.ToString(), item.IsPublished,
+        item.CreatedAt, item.UpdatedAt, item.AcquisitionMethod.ToString(), item.ExternalReferenceId,
+        item.SourceUrl, item.Source == null ? null : new AdminToolSourceDto(
+            item.Source.Id, item.Source.Name, item.Source.SourceType.ToString(), item.Source.BaseUrl), item.PublishedAt);
+
+    private static IOrderedQueryable<AiTool> OrderTools(
+        IQueryable<AiTool> tools,
+        string sortBy,
+        bool descending)
+    {
+        return (sortBy.ToLowerInvariant(), descending) switch
+        {
+            ("name", false) => tools.OrderBy(tool => tool.Name).ThenBy(tool => tool.Id),
+            ("name", true) => tools.OrderByDescending(tool => tool.Name).ThenBy(tool => tool.Id),
+            ("createdat", false) => tools.OrderBy(tool => tool.CreatedAt).ThenBy(tool => tool.Id),
+            ("createdat", true) => tools.OrderByDescending(tool => tool.CreatedAt).ThenBy(tool => tool.Id),
+            _ => throw new InvalidOperationException("Sort options must be validated before ordering."),
+        };
+    }
+
+    private static bool IsAllowedSortBy(string value) =>
+        value.Equals("name", StringComparison.OrdinalIgnoreCase) ||
+        value.Equals("createdAt", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAllowedSortDirection(string value) =>
+        value.Equals("asc", StringComparison.OrdinalIgnoreCase) ||
+        value.Equals("desc", StringComparison.OrdinalIgnoreCase);
+
     private async Task<AdminAiToolDto> GetToolDtoAsync(int id, CancellationToken cancellationToken) =>
         await dbContext.AiTools.AsNoTracking().Where(item => item.Id == id)
-            .Select(item => new AdminAiToolDto(
-                item.Id, item.Name, item.Slug, item.ShortDescription, item.Description,
-                item.OfficialUrl, item.LogoUrl,
-                item.Category == null ? null : new PublicCategoryDto(
-                    item.Category.Id, item.Category.Name, item.Category.Slug, item.Category.Description),
-                item.VerificationStatus.ToString(), item.ApprovalStatus.ToString(), item.IsPublished,
-                item.CreatedAt, item.UpdatedAt, item.AcquisitionMethod.ToString(), item.ExternalReferenceId,
-                item.SourceUrl, item.Source == null ? null : new AdminToolSourceDto(
-                    item.Source.Id, item.Source.Name, item.Source.SourceType.ToString(), item.Source.BaseUrl), item.PublishedAt))
+            .Select(ToAdminAiToolDto)
             .SingleAsync(cancellationToken);
 
     private static string? CleanOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

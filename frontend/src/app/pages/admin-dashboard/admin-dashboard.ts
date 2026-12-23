@@ -1,12 +1,12 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { API_BASE_URL } from '../../config/api.config';
 import { AUTHENTICATED_API_REQUEST } from '../../auth/auth-http-context';
+import { AdminNav } from '../../layout/admin-nav/admin-nav';
 
 @Component({
   selector: 'app-admin-dashboard',
-  imports: [RouterLink],
+  imports: [AdminNav],
   templateUrl: './admin-dashboard.html',
   styleUrl: './admin-dashboard.scss',
 })

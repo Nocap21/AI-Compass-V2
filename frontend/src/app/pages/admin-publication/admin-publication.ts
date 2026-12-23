@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
+import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminAiToolService } from '../../services/admin-ai-tool.service';
 import type { AdminAiTool, AdminToolQuery } from '../../models/admin-ai-tool';
 import type { PagedResponse } from '../../models/paged-response';
@@ -12,7 +12,7 @@ interface PublicationConfirmation { tool: AdminAiTool; action: PublicationAction
 
 @Component({
   selector: 'app-admin-publication',
-  imports: [DatePipe, RouterLink],
+  imports: [AdminNav, DatePipe],
   templateUrl: './admin-publication.html',
   styleUrl: './admin-publication.scss',
 })

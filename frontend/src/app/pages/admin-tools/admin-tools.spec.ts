@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import type { AdminAiTool } from '../../models/admin-ai-tool';
+import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
 import { CategoryService } from '../../services/category.service';
 import { AdminAiToolService } from '../../services/admin-ai-tool.service';
 import { AdminTools } from './admin-tools';
@@ -27,6 +28,7 @@ describe('AdminTools', () => {
     await TestBed.configureTestingModule({
       imports: [AdminTools], providers: [provideRouter([]),
         { provide: AdminAiToolService, useValue: api },
+        { provide: AdminAcquisitionService, useValue: { getSources: () => of([]) } },
         { provide: CategoryService, useValue: { getCategories: () => of([{ id: 2, name: 'Audio', slug: 'audio', description: null }]) } }],
     }).compileComponents();
     fixture = TestBed.createComponent(AdminTools);
@@ -38,7 +40,12 @@ describe('AdminTools', () => {
     expect(fixture.nativeElement.textContent).toContain('Pending');
     fixture.componentInstance.updateFilter('search', 'voice');
     fixture.componentInstance.updateFilter('isPublished', 'false');
-    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'voice', isPublished: 'false' }));
+    fixture.componentInstance.updateFilter('acquisitionMethod', 'AutomatedDiscovery');
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      search: 'voice',
+      isPublished: 'false',
+      acquisitionMethod: 'AutomatedDiscovery',
+    }));
   });
 
   it('validates create input, submits metadata, and loads existing values for edit', () => {

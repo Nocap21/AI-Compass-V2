@@ -1,12 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminCategoryService } from '../../services/admin-category.service';
 import type { AdminCategory, AdminCategoryRequest } from '../../models/admin-category';
 
 @Component({
   selector: 'app-admin-categories',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [AdminNav, ReactiveFormsModule],
   templateUrl: './admin-categories.html',
   styleUrl: './admin-categories.scss',
 })

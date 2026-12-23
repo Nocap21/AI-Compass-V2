@@ -17,6 +17,7 @@ import { AdminTools } from './pages/admin-tools/admin-tools';
 import { AdminCategories } from './pages/admin-categories/admin-categories';
 import { AdminReview } from './pages/admin-review/admin-review';
 import { AdminPublication } from './pages/admin-publication/admin-publication';
+import { AdminAcquisition } from './pages/admin-acquisition/admin-acquisition';
 
 export const routes: Routes = [
   {
@@ -27,6 +28,7 @@ export const routes: Routes = [
       { path: '', component: AdminDashboard, pathMatch: 'full' },
       { path: 'tools', component: AdminTools },
       { path: 'categories', component: AdminCategories },
+      { path: 'acquisition', component: AdminAcquisition },
       { path: 'review', component: AdminReview },
       { path: 'publication', component: AdminPublication },
     ],

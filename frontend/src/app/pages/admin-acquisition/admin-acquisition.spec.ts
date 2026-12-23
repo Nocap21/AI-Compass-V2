@@ -1,0 +1,129 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
+import type { AdminAcquisitionJob, AdminAcquisitionJobDetail, AdminAcquisitionSource } from '../../models/admin-acquisition';
+import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
+import { AdminAcquisition } from './admin-acquisition';
+
+describe('AdminAcquisition', () => {
+  let fixture: ComponentFixture<AdminAcquisition>;
+  let api: {
+    getSources: ReturnType<typeof vi.fn>;
+    createSource: ReturnType<typeof vi.fn>;
+    updateSource: ReturnType<typeof vi.fn>;
+    runSource: ReturnType<typeof vi.fn>;
+    submitBulkUrls: ReturnType<typeof vi.fn>;
+    getJobs: ReturnType<typeof vi.fn>;
+    getJob: ReturnType<typeof vi.fn>;
+    cancelJob: ReturnType<typeof vi.fn>;
+  };
+
+  const source: AdminAcquisitionSource = {
+    id: 1,
+    name: 'AI Feed',
+    sourceType: 'Rss',
+    baseUrl: 'https://feed.example.com/rss.xml',
+    isActive: true,
+    isScheduled: false,
+    scheduleIntervalMinutes: null,
+    nextRunAt: null,
+    adapterKey: null,
+    configurationJson: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    lastCheckedAt: null,
+    lastSuccessAt: null,
+    consecutiveFailures: 0,
+    lastErrorSummary: null,
+  };
+
+  const job: AdminAcquisitionJob = {
+    id: 'job-123',
+    sourceId: 1,
+    sourceName: 'AI Feed',
+    jobType: 'RssFeed',
+    triggerType: 'Manual',
+    status: 'Pending',
+    attemptCount: 0,
+    discoveredCount: 1,
+    processedCount: 1,
+    createdCount: 1,
+    duplicateCount: 0,
+    invalidCount: 0,
+    failedCount: 0,
+    cancellationRequested: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    startedAt: null,
+    completedAt: null,
+    lastErrorSummary: null,
+  };
+
+  const detail: AdminAcquisitionJobDetail = {
+    job,
+    items: [
+      {
+        id: 10,
+        rawUrl: 'https://tool.example.com',
+        normalizedUrl: 'https://tool.example.com',
+        externalReferenceId: 'ref-1',
+        outcome: 'Created',
+        aiToolId: 42,
+        httpStatusCode: 200,
+        errorCode: null,
+        message: 'Candidate saved as pending review.',
+        createdAt: '2026-01-01T00:00:00Z',
+        processedAt: '2026-01-01T00:01:00Z',
+      },
+    ],
+  };
+
+  beforeEach(async () => {
+    api = {
+      getSources: vi.fn(() => of([source])),
+      createSource: vi.fn(() => of(source)),
+      updateSource: vi.fn(() => of(source)),
+      runSource: vi.fn(() => of(job)),
+      submitBulkUrls: vi.fn(() => of(job)),
+      getJobs: vi.fn(() => of({ items: [job], page: 1, pageSize: 10, totalCount: 1, totalPages: 1 })),
+      getJob: vi.fn(() => of(detail)),
+      cancelJob: vi.fn(() => of({ ...job, status: 'Cancelled' })),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [AdminAcquisition],
+      providers: [provideRouter([]), { provide: AdminAcquisitionService, useValue: api }],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(AdminAcquisition);
+    fixture.detectChanges();
+  });
+
+  it('renders sources and jobs, runs a source, and inspects job items with review link', () => {
+    expect(fixture.nativeElement.textContent).toContain('AI Feed');
+    expect(fixture.nativeElement.textContent).toContain('RssFeed');
+
+    fixture.componentInstance.runSource(source);
+    expect(api.runSource).toHaveBeenCalledWith(1);
+
+    fixture.componentInstance.viewJob(job);
+    fixture.detectChanges();
+    expect(api.getJob).toHaveBeenCalledWith('job-123');
+    expect(fixture.nativeElement.textContent).toContain('Review tool #42');
+  });
+
+  it('validates bulk URLs and submits valid batches', () => {
+    fixture.componentInstance.bulkUrlsText.set('not-a-url');
+    fixture.componentInstance.submitBulkUrls();
+    expect(api.submitBulkUrls).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.bulkError()).toContain('Invalid URL format');
+
+    fixture.componentInstance.bulkUrlsText.set('https://tool.example.com');
+    fixture.componentInstance.submitBulkUrls();
+    expect(api.submitBulkUrls).toHaveBeenCalledWith({ urls: ['https://tool.example.com'] });
+  });
+
+  it('handles source loading errors', () => {
+    api.getSources.mockReturnValueOnce(throwError(() => new Error('offline')));
+    fixture.componentInstance.loadSources();
+    expect(fixture.componentInstance.sourcesError()).toContain('could not be loaded');
+  });
+});

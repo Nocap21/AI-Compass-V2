@@ -3,7 +3,12 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AUTHENTICATED_API_REQUEST } from '../auth/auth-http-context';
 import { API_BASE_URL } from '../config/api.config';
-import type { AdminAiTool, AdminAiToolRequest, AdminToolQuery } from '../models/admin-ai-tool';
+import type {
+  AdminAiTool,
+  AdminAiToolDetail,
+  AdminAiToolRequest,
+  AdminToolQuery,
+} from '../models/admin-ai-tool';
 import type { PagedResponse } from '../models/paged-response';
 
 @Injectable({ providedIn: 'root' })
@@ -18,11 +23,15 @@ export class AdminAiToolService {
     if (query.verificationStatus) params = params.set('verificationStatus', query.verificationStatus);
     if (query.approvalStatus) params = params.set('approvalStatus', query.approvalStatus);
     if (query.isPublished) params = params.set('isPublished', query.isPublished);
+    if (query.acquisitionMethod) params = params.set('acquisitionMethod', query.acquisitionMethod);
+    if (query.sourceId != null) params = params.set('sourceId', query.sourceId);
+    if (query.sortBy) params = params.set('sortBy', query.sortBy);
+    if (query.sortDirection) params = params.set('sortDirection', query.sortDirection);
     return this.http.get<PagedResponse<AdminAiTool>>(this.endpoint, { params, context: this.context });
   }
 
-  get(id: number): Observable<AdminAiTool> {
-    return this.http.get<AdminAiTool>(`${this.endpoint}/${id}`, { context: this.context });
+  get(id: number): Observable<AdminAiToolDetail> {
+    return this.http.get<AdminAiToolDetail>(`${this.endpoint}/${id}`, { context: this.context });
   }
 
   create(request: AdminAiToolRequest): Observable<AdminAiTool> {

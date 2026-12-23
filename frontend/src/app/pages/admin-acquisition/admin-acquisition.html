@@ -1,0 +1,286 @@
+<main class="admin-shell">
+  <app-admin-nav />
+  <section class="admin-content">
+    <header class="page-heading">
+      <div>
+        <h1>Acquisition Management</h1>
+        <p>Configure automated discovery sources, submit bulk URLs, and monitor acquisition jobs.</p>
+      </div>
+      <button type="button" (click)="startCreateSource()">Add Source</button>
+    </header>
+
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+
+    <section class="panel" aria-labelledby="sources-heading">
+      <div class="section-header">
+        <h2 id="sources-heading">Acquisition Sources</h2>
+        <button type="button" class="secondary" (click)="loadSources()" [disabled]="sourcesLoading()">Refresh</button>
+      </div>
+
+      @if (sourcesError()) {
+        <div class="error" role="alert">
+          <span>{{ sourcesError() }}</span>
+          <button type="button" class="secondary" (click)="loadSources()">Retry</button>
+        </div>
+      }
+
+      @if (sourceFormVisible()) {
+        <form class="source-form" [formGroup]="sourceForm" (ngSubmit)="saveSource()" novalidate>
+          <h3>{{ editingSourceId() === null ? 'Create Source' : 'Edit Source' }}</h3>
+          @if (sourceFormError()) { <p class="error full-row" role="alert">{{ sourceFormError() }}</p> }
+          <label>
+            Name
+            <input formControlName="name" maxlength="200" required>
+            @if (sourceForm.controls.name.touched && sourceForm.controls.name.invalid) {
+              <small>Name is required (200 characters max).</small>
+            }
+          </label>
+          <label>
+            Source type
+            <select formControlName="sourceType">
+              @for (type of sourceTypes; track type) {
+                <option [value]="type">{{ type }}</option>
+              }
+            </select>
+          </label>
+          <label class="full-row">
+            Base URL
+            <input type="url" formControlName="baseUrl" maxlength="2048" required>
+            @if (sourceForm.controls.baseUrl.touched && sourceForm.controls.baseUrl.invalid) {
+              <small>Enter a valid public HTTP or HTTPS URL.</small>
+            }
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" formControlName="isActive"> Active
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" formControlName="isScheduled"> Scheduled
+          </label>
+          <label>
+            Schedule interval (minutes)
+            <input type="number" formControlName="scheduleIntervalMinutes" min="1" max="525600">
+          </label>
+          <label>
+            Adapter key (optional)
+            <input formControlName="adapterKey" maxlength="64">
+          </label>
+          <label class="full-row">
+            Configuration JSON (required for GitHubDataset)
+            <textarea formControlName="configurationJson" rows="3"></textarea>
+          </label>
+          <div class="form-actions full-row">
+            <button type="submit" [disabled]="savingSource()">{{ savingSource() ? 'Saving…' : (editingSourceId() === null ? 'Create source' : 'Save source') }}</button>
+            <button type="button" class="secondary" [disabled]="savingSource()" (click)="cancelSourceForm()">Cancel</button>
+          </div>
+        </form>
+      }
+
+      @if (sourcesLoading()) {
+        <p role="status">Loading acquisition sources…</p>
+      } @else if (sources().length === 0) {
+        <p class="empty">No acquisition sources configured yet.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Base URL</th>
+                <th>Status</th>
+                <th>Schedule</th>
+                <th>Last Checked</th>
+                <th><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (source of sources(); track source.id) {
+                <tr>
+                  <td>
+                    <strong>{{ source.name }}</strong>
+                    @if (source.lastErrorSummary) {
+                      <small class="error-text">{{ source.lastErrorSummary }}</small>
+                    }
+                  </td>
+                  <td>{{ source.sourceType }}</td>
+                  <td class="url-cell"><a [href]="source.baseUrl" target="_blank" rel="noopener noreferrer">{{ source.baseUrl }}</a></td>
+                  <td>{{ source.isActive ? 'Active' : 'Inactive' }}</td>
+                  <td>{{ source.isScheduled ? (source.scheduleIntervalMinutes + ' min') : 'Manual' }}</td>
+                  <td>{{ source.lastCheckedAt ? (source.lastCheckedAt | date:'short') : 'Never' }}</td>
+                  <td class="row-actions">
+                    <button type="button" [disabled]="!source.isActive || runningSourceId() !== null" (click)="runSource(source)">
+                      {{ runningSourceId() === source.id ? 'Starting…' : 'Run now' }}
+                    </button>
+                    <button type="button" class="secondary" (click)="editSource(source)">Edit</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="bulk-heading">
+      <h2 id="bulk-heading">Submit Bulk URLs</h2>
+      <p class="intro">Enter one public HTTP or HTTPS URL per line. Imported candidates enter the review queue as pending and unpublished.</p>
+      @if (bulkError()) { <p class="error" role="alert">{{ bulkError() }}</p> }
+      <label>
+        URLs (one per line)
+        <textarea rows="4" [ngModel]="bulkUrlsText()" (ngModelChange)="bulkUrlsText.set($event)" placeholder="https://example.com/tool-one&#10;https://example.com/tool-two"></textarea>
+      </label>
+      <div class="form-actions">
+        <button type="button" [disabled]="bulkSubmitting()" (click)="submitBulkUrls()">
+          {{ bulkSubmitting() ? 'Submitting…' : 'Submit URLs' }}
+        </button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="jobs-heading">
+      <div class="section-header">
+        <h2 id="jobs-heading">Acquisition Jobs</h2>
+        <button type="button" class="secondary" (click)="loadJobs()" [disabled]="jobsLoading()">Refresh</button>
+      </div>
+
+      <div class="filters" aria-label="Acquisition job filters">
+        <label>
+          Status
+          <select [value]="jobStatusFilter()" (change)="updateJobFilter('jobStatusFilter', $any($event.target).value)">
+            <option value="">All</option>
+            @for (status of jobStatuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Job Type
+          <select [value]="jobTypeFilter()" (change)="updateJobFilter('jobTypeFilter', $any($event.target).value)">
+            <option value="">All</option>
+            @for (type of jobTypes; track type) {
+              <option [value]="type">{{ type }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Source
+          <select [value]="jobSourceFilter() ?? ''" (change)="updateJobSourceFilter($any($event.target).value)">
+            <option value="">All sources</option>
+            @for (source of sources(); track source.id) {
+              <option [value]="source.id">{{ source.name }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      @if (jobsError()) {
+        <div class="error" role="alert">
+          <span>{{ jobsError() }}</span>
+          <button type="button" class="secondary" (click)="loadJobs()">Retry</button>
+        </div>
+      }
+
+      @if (jobsLoading()) {
+        <p role="status">Loading acquisition jobs…</p>
+      } @else if (jobs().length === 0) {
+        <p class="empty">No acquisition jobs match these filters.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Job</th>
+                <th>Source</th>
+                <th>Trigger</th>
+                <th>Status</th>
+                <th>Counts (Disc / Created / Dup / Err)</th>
+                <th>Created</th>
+                <th><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (job of jobs(); track job.id) {
+                <tr>
+                  <td>
+                    <strong>{{ job.jobType }}</strong>
+                    <small><code>{{ job.id }}</code></small>
+                    @if (job.lastErrorSummary) { <small class="error-text">{{ job.lastErrorSummary }}</small> }
+                  </td>
+                  <td>{{ job.sourceName ?? 'Bulk URLs' }}</td>
+                  <td>{{ job.triggerType }}</td>
+                  <td>{{ job.status }}</td>
+                  <td>{{ job.discoveredCount }} / {{ job.createdCount }} / {{ job.duplicateCount }} / {{ job.invalidCount + job.failedCount }}</td>
+                  <td>{{ job.createdAt | date:'short' }}</td>
+                  <td class="row-actions">
+                    <button type="button" class="secondary" (click)="viewJob(job)">Details</button>
+                    @if (canCancel(job)) {
+                      <button type="button" class="danger" [disabled]="cancellingJobId() !== null" (click)="cancelJob(job)">
+                        {{ cancellingJobId() === job.id ? 'Cancelling…' : 'Cancel' }}
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination">
+          <span>{{ jobTotalCount() }} jobs · Page {{ jobPage() }} of {{ jobTotalPages() }}</span>
+          <div>
+            <button type="button" class="secondary" [disabled]="jobPage() <= 1 || jobsLoading()" (click)="changeJobPage(-1)">Previous</button>
+            <button type="button" class="secondary" [disabled]="jobPage() >= jobTotalPages() || jobsLoading()" (click)="changeJobPage(1)">Next</button>
+          </div>
+        </div>
+      }
+    </section>
+
+    @if (jobDetailLoading()) {
+      <p role="status">Loading job details…</p>
+    } @else if (jobDetailError()) {
+      <p class="error" role="alert">{{ jobDetailError() }}</p>
+    } @else if (selectedJobDetail(); as detail) {
+      <section class="panel detail-panel" aria-labelledby="job-detail-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="job-detail-heading">Job Details: {{ detail.job.jobType }}</h2>
+            <p class="intro"><code>{{ detail.job.id }}</code> · Status: {{ detail.job.status }} · Started: {{ detail.job.startedAt ? (detail.job.startedAt | date:'short') : '—' }} · Completed: {{ detail.job.completedAt ? (detail.job.completedAt | date:'short') : '—' }}</p>
+          </div>
+          <button type="button" class="secondary" (click)="closeJobDetail()">Close</button>
+        </div>
+
+        @if (detail.items.length === 0) {
+          <p class="empty">No items recorded for this job yet.</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Outcome</th>
+                  <th>Raw URL</th>
+                  <th>Details</th>
+                  <th>Candidate</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of detail.items; track item.id) {
+                  <tr>
+                    <td>{{ item.outcome }}</td>
+                    <td class="url-cell">{{ item.rawUrl }}</td>
+                    <td>{{ item.message ?? item.errorCode ?? '—' }}</td>
+                    <td>
+                      @if (item.aiToolId !== null) {
+                        <a [routerLink]="['/admin/review']" [queryParams]="{ toolId: item.aiToolId }">Review tool #{{ item.aiToolId }}</a>
+                      } @else {
+                        <span>—</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+  </section>
+</main>

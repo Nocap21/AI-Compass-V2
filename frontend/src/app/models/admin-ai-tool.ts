@@ -19,6 +19,18 @@ export interface AdminAiTool {
   publishedAt: string | null;
 }
 
+export interface AdminToolAcquisitionProvenance {
+  jobId: string;
+  rawUrl: string;
+  processedAt: string | null;
+  message: string | null;
+}
+
+export interface AdminAiToolDetail extends AdminAiTool {
+  normalizedOfficialUrl: string | null;
+  acquisitionProvenance: AdminToolAcquisitionProvenance | null;
+}
+
 export interface AdminAiToolRequest {
   name: string;
   shortDescription: string;
@@ -35,4 +47,8 @@ export interface AdminToolQuery {
   verificationStatus: string;
   approvalStatus: string;
   isPublished: string;
+  acquisitionMethod?: string;
+  sourceId?: number | null;
+  sortBy?: string;
+  sortDirection?: string;
 }

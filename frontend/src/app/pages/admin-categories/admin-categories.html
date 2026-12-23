@@ -1,8 +1,5 @@
 <main class="admin-shell">
-  <aside class="admin-nav" aria-label="Admin navigation">
-    <h2>Administration</h2>
-    <nav><a routerLink="/admin">Dashboard</a><a routerLink="/admin/tools">AI Tools</a><a class="active" routerLink="/admin/categories" aria-current="page">Categories</a><a routerLink="/admin/review">Review &amp; Approval</a><a routerLink="/admin/publication">Publication</a></nav>
-  </aside>
+  <app-admin-nav />
   <section class="admin-content">
     <header class="page-heading"><div><h1>Categories</h1><p>Organize catalog categories and review their related tool counts.</p></div><button type="button" (click)="startCreate()">Add Category</button></header>
     @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }

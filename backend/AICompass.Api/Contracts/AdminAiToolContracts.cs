@@ -11,6 +11,10 @@ public sealed class AdminToolListQuery
     public VerificationStatus? VerificationStatus { get; init; }
     public ApprovalStatus? ApprovalStatus { get; init; }
     public bool? IsPublished { get; init; }
+    public AcquisitionMethod? AcquisitionMethod { get; init; }
+    [Range(1, int.MaxValue)] public int? SourceId { get; init; }
+    [StringLength(32)] public string SortBy { get; init; } = "name";
+    [StringLength(8)] public string SortDirection { get; init; } = "asc";
 }
 
 public sealed class AdminAiToolRequest
@@ -44,6 +48,34 @@ public sealed record AdminAiToolDto(
     DateTimeOffset? PublishedAt = null);
 
 public sealed record AdminToolSourceDto(int Id, string Name, string SourceType, string BaseUrl);
+
+public sealed record AdminToolAcquisitionProvenanceDto(
+    Guid JobId,
+    string RawUrl,
+    DateTimeOffset? ProcessedAt,
+    string? Message);
+
+public sealed record AdminAiToolDetailDto(
+    int Id,
+    string Name,
+    string Slug,
+    string ShortDescription,
+    string? Description,
+    string OfficialUrl,
+    string? LogoUrl,
+    PublicCategoryDto? Category,
+    string VerificationStatus,
+    string ApprovalStatus,
+    bool IsPublished,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    string AcquisitionMethod = "Manual",
+    string? ExternalReferenceId = null,
+    string? SourceUrl = null,
+    AdminToolSourceDto? Source = null,
+    DateTimeOffset? PublishedAt = null,
+    string? NormalizedOfficialUrl = null,
+    AdminToolAcquisitionProvenanceDto? AcquisitionProvenance = null);
 
 public sealed class AdminCategoryListQuery
 {

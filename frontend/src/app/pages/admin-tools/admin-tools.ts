@@ -1,23 +1,28 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { AdminNav } from '../../layout/admin-nav/admin-nav';
+import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
 import { CategoryService } from '../../services/category.service';
 import { AdminAiToolService } from '../../services/admin-ai-tool.service';
+import type { AdminAcquisitionSource } from '../../models/admin-acquisition';
 import type { Category } from '../../models/category';
 import type { AdminAiTool, AdminAiToolRequest, AdminToolQuery } from '../../models/admin-ai-tool';
 
 @Component({
   selector: 'app-admin-tools',
-  imports: [FormsModule, ReactiveFormsModule, RouterLink],
+  imports: [AdminNav, FormsModule, ReactiveFormsModule, RouterLink],
   templateUrl: './admin-tools.html',
   styleUrl: './admin-tools.scss',
 })
 export class AdminTools {
   private readonly fb = inject(FormBuilder);
   private readonly toolsApi = inject(AdminAiToolService);
+  private readonly acquisitionApi = inject(AdminAcquisitionService);
   private readonly categoriesApi = inject(CategoryService);
   readonly tools = signal<AdminAiTool[]>([]);
   readonly categories = signal<Category[]>([]);
+  readonly sources = signal<AdminAcquisitionSource[]>([]);
   readonly loading = signal(false);
   readonly categoriesLoading = signal(true);
   readonly saving = signal(false);
@@ -34,8 +39,11 @@ export class AdminTools {
   readonly verificationStatus = signal('');
   readonly approvalStatus = signal('');
   readonly isPublished = signal('');
+  readonly acquisitionMethod = signal('');
+  readonly sourceId = signal<number | null>(null);
   readonly verificationStatuses = ['Pending', 'Verified', 'Rejected'];
   readonly approvalStatuses = ['Pending', 'Approved', 'Rejected'];
+  readonly acquisitionMethods = ['Manual', 'AutomatedDiscovery', 'ExternalApi'];
 
   readonly form = this.fb.group({
     name: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(200)]],
@@ -48,7 +56,15 @@ export class AdminTools {
 
   constructor() {
     this.loadCategories();
+    this.loadSources();
     this.load();
+  }
+
+  loadSources(): void {
+    this.acquisitionApi.getSources().subscribe({
+      next: (sources) => this.sources.set(sources),
+      error: () => this.sources.set([]),
+    });
   }
 
   loadCategories(): void {
@@ -74,8 +90,18 @@ export class AdminTools {
     });
   }
 
-  updateFilter(filter: 'search' | 'verificationStatus' | 'approvalStatus' | 'isPublished', value: string): void {
+  updateFilter(
+    filter: 'search' | 'verificationStatus' | 'approvalStatus' | 'isPublished' | 'acquisitionMethod',
+    value: string
+  ): void {
     this[filter].set(value);
+    this.page.set(1);
+    this.load();
+  }
+
+  updateSourceFilter(value: string): void {
+    const parsed = value ? Number(value) : null;
+    this.sourceId.set(parsed && Number.isFinite(parsed) ? parsed : null);
     this.page.set(1);
     this.load();
   }
@@ -155,7 +181,8 @@ export class AdminTools {
     return {
       page: this.page(), pageSize: this.pageSize, search: this.search(),
       verificationStatus: this.verificationStatus(), approvalStatus: this.approvalStatus(),
-      isPublished: this.isPublished(),
+      isPublished: this.isPublished(), acquisitionMethod: this.acquisitionMethod(),
+      sourceId: this.sourceId(),
     };
   }
 }
