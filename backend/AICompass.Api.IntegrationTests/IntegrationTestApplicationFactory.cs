@@ -15,6 +15,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using AICompass.Api.Email;
 using AICompass.Api.Services;
+using AICompass.Api.Services.Acquisition;
+using System.Net;
 
 namespace AICompass.Api.IntegrationTests;
 
@@ -71,6 +73,12 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
                 options.BatchSize = 10;
             });
             services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromSeconds(15));
+            services.AddSingleton<IntegrationTestDnsSwitch>();
+            services.RemoveAll<IDnsResolver>();
+            services.AddSingleton<IDnsResolver>(provider => provider.GetRequiredService<IntegrationTestDnsSwitch>());
+            services.AddSingleton<IntegrationTestAcquisitionTransportSwitch>();
+            services.RemoveAll<ISafeHttpTransport>();
+            services.AddSingleton<ISafeHttpTransport>(provider => provider.GetRequiredService<IntegrationTestAcquisitionTransportSwitch>());
         });
     }
 
@@ -153,5 +161,31 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
             expires: expiresAt.UtcDateTime,
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+}
+
+public sealed class IntegrationTestDnsSwitch : IDnsResolver
+{
+    private readonly SystemDnsResolver inner = new();
+    public Func<string, IPAddress[]>? OverrideResolver { get; set; }
+
+    public Task<IPAddress[]> ResolveHostAddressesAsync(string host, CancellationToken cancellationToken) =>
+        OverrideResolver is not null
+            ? Task.FromResult(OverrideResolver(host))
+            : inner.ResolveHostAddressesAsync(host, cancellationToken);
+}
+
+public sealed class IntegrationTestAcquisitionTransportSwitch : ISafeHttpTransport
+{
+    public Func<HttpRequestMessage, HttpResponseMessage>? OverrideHandler { get; set; }
+
+    public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (OverrideHandler is not null)
+        {
+            return Task.FromResult(OverrideHandler(request));
+        }
+
+        throw new HttpRequestException("External HTTP requests are disabled in integration tests unless OverrideHandler is configured.");
     }
 }

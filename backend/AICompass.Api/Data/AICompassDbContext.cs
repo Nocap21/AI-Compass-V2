@@ -18,6 +18,10 @@ public class AICompassDbContext : IdentityDbContext<ApplicationUser, IdentityRol
 
     public DbSet<AiTool> AiTools => Set<AiTool>();
 
+    public DbSet<AcquisitionJob> AcquisitionJobs => Set<AcquisitionJob>();
+
+    public DbSet<AcquisitionJobItem> AcquisitionJobItems => Set<AcquisitionJobItem>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();

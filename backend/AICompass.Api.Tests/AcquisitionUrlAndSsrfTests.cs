@@ -1,0 +1,171 @@
+using System.Net;
+using System.Text;
+using AICompass.Api.Services.Acquisition;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace AICompass.Api.Tests;
+
+public sealed class AcquisitionUrlAndSsrfTests
+{
+    private sealed class StubDnsResolver(Func<string, IPAddress[]> resolver) : IDnsResolver
+    {
+        public Task<IPAddress[]> ResolveHostAddressesAsync(string host, CancellationToken cancellationToken) =>
+            Task.FromResult(resolver(host));
+    }
+
+    private sealed class StubHttpTransport(Func<HttpRequestMessage, HttpResponseMessage> handler) : ISafeHttpTransport
+    {
+        public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(handler(request));
+    }
+
+    [Theory]
+    [InlineData("HTTPS://Example.COM:443/tools/?utm_source=x&keep=1#frag", "https://example.com/tools?keep=1")]
+    [InlineData("http://example.com:80/", "http://example.com/")]
+    [InlineData("https://example.com/path/?ref=ph&fbclid=123", "https://example.com/path")]
+    public void UrlNormalizer_NormalizesValidPublicUrls(string input, string expected)
+    {
+        var normalizer = new UrlNormalizer();
+        var ok = normalizer.TryNormalizePublicHttpUrl(input, out var normalized, out var errorCode);
+
+        Assert.True(ok);
+        Assert.Null(errorCode);
+        Assert.Equal(expected, normalized);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)", "UNSUPPORTED_SCHEME")]
+    [InlineData("file:///etc/passwd", "UNSUPPORTED_SCHEME")]
+    [InlineData("ftp://example.com/file", "UNSUPPORTED_SCHEME")]
+    [InlineData("https://user:pass@example.com/tool", "EMBEDDED_CREDENTIALS_NOT_ALLOWED")]
+    [InlineData("not-a-url", "INVALID_URL")]
+    [InlineData("", "INVALID_URL")]
+    public void UrlNormalizer_RejectsUnsafeOrInvalidUrls(string input, string expectedError)
+    {
+        var normalizer = new UrlNormalizer();
+        var ok = normalizer.TryNormalizePublicHttpUrl(input, out _, out var errorCode);
+
+        Assert.False(ok);
+        Assert.Equal(expectedError, errorCode);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("10.0.0.1", false)]
+    [InlineData("172.16.5.4", false)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("::1", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("fc00::1", false)]
+    [InlineData("::ffff:127.0.0.1", false)]
+    [InlineData("::ffff:169.254.169.254", false)]
+    [InlineData("93.184.216.34", true)]
+    [InlineData("2606:2800:220:1:248:1893:25c8:1946", true)]
+    public void SsrfAddressValidator_ValidatesIpRanges(string ipString, bool expectedPublic)
+    {
+        var validator = new SsrfAddressValidator(new StubDnsResolver(_ => []));
+        var ip = IPAddress.Parse(ipString);
+
+        Assert.Equal(expectedPublic, validator.IsPublicIpAddress(ip));
+    }
+
+    [Fact]
+    public async Task SsrfAddressValidator_RejectsMixedPublicAndPrivateDnsResults()
+    {
+        var validator = new SsrfAddressValidator(new StubDnsResolver(_ =>
+            [IPAddress.Parse("93.184.216.34"), IPAddress.Parse("10.0.0.5")]));
+
+        await Assert.ThrowsAsync<SsrfBlockedException>(() =>
+            validator.ResolveAndValidateHostAsync("rebind.example.com", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SafeHttpFetcher_BlocksRedirectToCloudMetadata()
+    {
+        var dns = new StubDnsResolver(host => host == "public.example.com"
+            ? [IPAddress.Parse("93.184.216.34")]
+            : [IPAddress.Parse("169.254.169.254")]);
+        var validator = new SsrfAddressValidator(dns);
+        var transport = new StubHttpTransport(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Found);
+            response.Headers.Location = new Uri("http://169.254.169.254/latest/meta-data/");
+            return response;
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions()),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/tool",
+            new SafeHttpFetchRequestOptions(["text/html"], 1024 * 1024),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("SSRF_BLOCKED", result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task SafeHttpFetcher_RejectsOversizedStreamingResponse()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var largeBody = new string('a', 4096);
+        var transport = new StubHttpTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(largeBody, Encoding.UTF8, "text/html"),
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions()),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/large",
+            new SafeHttpFetchRequestOptions(["text/html"], 1024),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("RESPONSE_TOO_LARGE", result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task SafeHttpFetcher_RejectsTooManyRedirects()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var transport = new StubHttpTransport(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.MovedPermanently);
+            response.Headers.Location = new Uri("https://public.example.com/loop");
+            return response;
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions { MaxRedirects = 2 }),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/start",
+            new SafeHttpFetchRequestOptions(["text/html"], 1024 * 1024),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("TOO_MANY_REDIRECTS", result.ErrorCode);
+    }
+}

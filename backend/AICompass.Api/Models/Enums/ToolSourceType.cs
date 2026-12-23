@@ -6,4 +6,6 @@ public enum ToolSourceType
     Website,
     Rss,
     ExternalApi,
+    Sitemap,
+    GitHubDataset,
 }

@@ -34,6 +34,9 @@ public sealed class AiToolConfiguration : IEntityTypeConfiguration<AiTool>
             .IsRequired()
             .HasMaxLength(2048);
 
+        builder.Property(tool => tool.NormalizedOfficialUrl)
+            .HasMaxLength(2048);
+
         builder.Property(tool => tool.LogoUrl)
             .HasMaxLength(2048);
 
@@ -84,6 +87,11 @@ public sealed class AiToolConfiguration : IEntityTypeConfiguration<AiTool>
             .IsUnique()
             .HasFilter("[SourceId] IS NOT NULL AND [ExternalReferenceId] IS NOT NULL")
             .HasDatabaseName("UX_AiTools_Source_ExternalReferenceId");
+
+        builder.HasIndex(tool => tool.NormalizedOfficialUrl)
+            .IsUnique()
+            .HasFilter("[NormalizedOfficialUrl] IS NOT NULL")
+            .HasDatabaseName("UX_AiTools_NormalizedOfficialUrl");
 
         builder.HasIndex(tool => new
             {

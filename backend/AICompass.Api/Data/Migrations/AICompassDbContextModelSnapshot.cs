@@ -22,6 +22,185 @@ namespace AICompass.Api.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("AICompass.Api.Models.AcquisitionJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<bool>("CancellationRequested")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid?>("ClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("CreatedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("DiscoveredCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("DuplicateCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("FailedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("InvalidCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("JobType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("LastErrorSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ProcessedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("ProcessingStartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("SourceId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TriggerType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_AcquisitionJobs_CreatedAt");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("SourceId", "Status")
+                        .HasDatabaseName("IX_AcquisitionJobs_Source_Status");
+
+                    b.HasIndex("Status", "ProcessingStartedAt")
+                        .HasDatabaseName("IX_AcquisitionJobs_Processing");
+
+                    b.HasIndex("Status", "NextAttemptAt", "CreatedAt")
+                        .HasDatabaseName("IX_AcquisitionJobs_Pending");
+
+                    b.ToTable("AcquisitionJobs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AcquisitionJobs_AttemptCount", "[AttemptCount] >= 0");
+
+                            t.HasCheckConstraint("CK_AcquisitionJobs_Counters", "[DiscoveredCount] >= 0 AND [ProcessedCount] >= 0 AND [CreatedCount] >= 0 AND [DuplicateCount] >= 0 AND [InvalidCount] >= 0 AND [FailedCount] >= 0");
+
+                            t.HasCheckConstraint("CK_AcquisitionJobs_ProcessingClaim", "([Status] = 1 AND [ClaimId] IS NOT NULL AND [ProcessingStartedAt] IS NOT NULL) OR ([Status] <> 1 AND [ClaimId] IS NULL AND [ProcessingStartedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_AcquisitionJobs_Status", "[Status] BETWEEN 0 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.AcquisitionJobItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("AcquisitionJobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("AiToolId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ExternalReferenceId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("HttpStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("NormalizedUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RawUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AiToolId")
+                        .HasDatabaseName("IX_AcquisitionJobItems_AiToolId");
+
+                    b.HasIndex("AcquisitionJobId", "Outcome")
+                        .HasDatabaseName("IX_AcquisitionJobItems_JobId_Outcome");
+
+                    b.ToTable("AcquisitionJobItems", (string)null);
+                });
+
             modelBuilder.Entity("AICompass.Api.Models.AiTool", b =>
                 {
                     b.Property<int>("Id")
@@ -72,6 +251,10 @@ namespace AICompass.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("NormalizedOfficialUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
                     b.Property<string>("OfficialUrl")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -114,6 +297,11 @@ namespace AICompass.Api.Data.Migrations
 
                     b.HasIndex("Name")
                         .HasDatabaseName("IX_AiTools_Name");
+
+                    b.HasIndex("NormalizedOfficialUrl")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AiTools_NormalizedOfficialUrl")
+                        .HasFilter("[NormalizedOfficialUrl] IS NOT NULL");
 
                     b.HasIndex("Slug")
                         .IsUnique()
@@ -510,10 +698,22 @@ namespace AICompass.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AdapterKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("BaseUrl")
                         .IsRequired()
                         .HasMaxLength(2048)
                         .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("ConfigurationJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -523,13 +723,31 @@ namespace AICompass.Api.Data.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<bool>("IsScheduled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastErrorSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("LastSuccessAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("NextRunAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("ScheduleIntervalMinutes")
+                        .HasColumnType("int");
 
                     b.Property<string>("SourceType")
                         .IsRequired()
@@ -544,7 +762,17 @@ namespace AICompass.Api.Data.Migrations
                     b.HasIndex("SourceType", "IsActive")
                         .HasDatabaseName("IX_ToolSources_SourceType_IsActive");
 
-                    b.ToTable("ToolSources", (string)null);
+                    b.HasIndex("IsActive", "IsScheduled", "NextRunAt")
+                        .HasDatabaseName("IX_ToolSources_Schedule");
+
+                    b.ToTable("ToolSources", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ToolSources_ConsecutiveFailures", "[ConsecutiveFailures] >= 0");
+
+                            t.HasCheckConstraint("CK_ToolSources_ScheduleInterval", "[ScheduleIntervalMinutes] IS NULL OR [ScheduleIntervalMinutes] > 0");
+
+                            t.HasCheckConstraint("CK_ToolSources_ScheduledRequiresInterval", "[IsScheduled] = 0 OR ([ScheduleIntervalMinutes] IS NOT NULL AND [ScheduleIntervalMinutes] > 0)");
+                        });
                 });
 
             modelBuilder.Entity("AICompass.Api.Models.ToolUseCase", b =>
@@ -953,6 +1181,41 @@ namespace AICompass.Api.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("AICompass.Api.Models.AcquisitionJob", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.ApplicationUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AICompass.Api.Models.ToolSource", "Source")
+                        .WithMany("AcquisitionJobs")
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Source");
+                });
+
+            modelBuilder.Entity("AICompass.Api.Models.AcquisitionJobItem", b =>
+                {
+                    b.HasOne("AICompass.Api.Models.AcquisitionJob", "AcquisitionJob")
+                        .WithMany("Items")
+                        .HasForeignKey("AcquisitionJobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AICompass.Api.Models.AiTool", "AiTool")
+                        .WithMany()
+                        .HasForeignKey("AiToolId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AcquisitionJob");
+
+                    b.Navigation("AiTool");
+                });
+
             modelBuilder.Entity("AICompass.Api.Models.AiTool", b =>
                 {
                     b.HasOne("AICompass.Api.Models.Category", "Category")
@@ -1175,6 +1438,11 @@ namespace AICompass.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AICompass.Api.Models.AcquisitionJob", b =>
+                {
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("AICompass.Api.Models.AiTool", b =>
                 {
                     b.Navigation("ToolUseCases");
@@ -1192,6 +1460,8 @@ namespace AICompass.Api.Data.Migrations
 
             modelBuilder.Entity("AICompass.Api.Models.ToolSource", b =>
                 {
+                    b.Navigation("AcquisitionJobs");
+
                     b.Navigation("AiTools");
                 });
 #pragma warning restore 612, 618

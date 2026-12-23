@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.OpenApi;
 using Microsoft.Extensions.Options;
 using AICompass.Api.Email;
+using AICompass.Api.Services.Acquisition;
+using AICompass.Api.Services.Acquisition.Adapters;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -88,6 +90,41 @@ builder.Services.AddScoped<IRegistrationService, RegistrationService>();
 builder.Services.AddScoped<IEmailConfirmationResendService, EmailConfirmationResendService>();
 builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddHostedService<EmailOutboxWorker>();
+builder.Services.AddOptions<AcquisitionOptions>()
+    .Bind(builder.Configuration.GetSection(AcquisitionOptions.SectionName))
+    .Validate(options => options.PollInterval > TimeSpan.Zero &&
+                          options.MaxConcurrentJobs is > 0 and <= 16 &&
+                          options.MaxConcurrentUrlsPerJob is > 0 and <= 32 &&
+                          options.ProcessingLease > TimeSpan.Zero &&
+                          options.MaximumAttempts > 0 &&
+                          options.InitialRetryDelay > TimeSpan.Zero &&
+                          options.MaximumRetryDelay >= options.InitialRetryDelay &&
+                          options.HttpRequestTimeout > TimeSpan.Zero &&
+                          options.MaxRedirects is >= 0 and <= 10 &&
+                          options.MaxHtmlResponseBytes > 0 &&
+                          options.MaxFeedOrDatasetResponseBytes > 0 &&
+                          options.MaxUrlsPerJob > 0 &&
+                          options.MaxBulkSubmitUrls > 0,
+        "Acquisition pipeline settings are invalid.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IDnsResolver, SystemDnsResolver>();
+builder.Services.AddSingleton<ISsrfAddressValidator, SsrfAddressValidator>();
+builder.Services.AddSingleton<IUrlNormalizer, UrlNormalizer>();
+builder.Services.AddSingleton<ISafeHttpTransport, SafeSocketsHttpTransport>();
+builder.Services.AddSingleton<ISafeHttpFetcher, SafeHttpFetcher>();
+builder.Services.AddSingleton<IHtmlMetadataExtractor, HtmlMetadataExtractor>();
+builder.Services.AddSingleton<ICandidateValidator, BalancedMetadataValidator>();
+builder.Services.AddSingleton<IToolDuplicateDetector, ToolDuplicateDetector>();
+builder.Services.AddSingleton<HostRateLimiter>();
+builder.Services.AddScoped<ICategoryMapper, CategoryMapper>();
+builder.Services.AddScoped<AcquisitionJobStore>();
+builder.Services.AddSingleton<IAcquisitionSourceAdapter, BulkUrlSourceAdapter>();
+builder.Services.AddSingleton<IAcquisitionSourceAdapter, RssAtomSourceAdapter>();
+builder.Services.AddSingleton<IAcquisitionSourceAdapter, SitemapSourceAdapter>();
+builder.Services.AddSingleton<IAcquisitionSourceAdapter, GitHubDatasetSourceAdapter>();
+builder.Services.AddSingleton<AcquisitionPipelineService>();
+builder.Services.AddSingleton<AcquisitionWorker>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<AcquisitionWorker>());
 builder.Services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
 builder.Services.AddOptions<JwtOptions>()
     .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))

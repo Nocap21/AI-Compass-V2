@@ -20,6 +20,12 @@ public sealed class AiTool
     public string OfficialUrl { get; set; } = string.Empty;
 
     /// <summary>
+    /// Canonicalized OfficialUrl populated for automated acquisitions to enforce DB-level deduplication.
+    /// Null for manually created tools.
+    /// </summary>
+    public string? NormalizedOfficialUrl { get; set; }
+
+    /// <summary>
     /// When supplied, application validation should require an absolute HTTP or HTTPS URL.
     /// </summary>
     public string? LogoUrl { get; set; }

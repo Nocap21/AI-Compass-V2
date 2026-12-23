@@ -8,7 +8,18 @@ public sealed class ToolSourceConfiguration : IEntityTypeConfiguration<ToolSourc
 {
     public void Configure(EntityTypeBuilder<ToolSource> builder)
     {
-        builder.ToTable("ToolSources");
+        builder.ToTable("ToolSources", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_ToolSources_ScheduleInterval",
+                "[ScheduleIntervalMinutes] IS NULL OR [ScheduleIntervalMinutes] > 0");
+            table.HasCheckConstraint(
+                "CK_ToolSources_ScheduledRequiresInterval",
+                "[IsScheduled] = 0 OR ([ScheduleIntervalMinutes] IS NOT NULL AND [ScheduleIntervalMinutes] > 0)");
+            table.HasCheckConstraint(
+                "CK_ToolSources_ConsecutiveFailures",
+                "[ConsecutiveFailures] >= 0");
+        });
 
         builder.HasKey(source => source.Id);
 
@@ -29,6 +40,23 @@ public sealed class ToolSourceConfiguration : IEntityTypeConfiguration<ToolSourc
             .IsRequired()
             .HasDefaultValue(true);
 
+        builder.Property(source => source.IsScheduled)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        builder.Property(source => source.AdapterKey)
+            .HasMaxLength(64);
+
+        builder.Property(source => source.ConfigurationJson)
+            .HasColumnType("nvarchar(max)");
+
+        builder.Property(source => source.ConsecutiveFailures)
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        builder.Property(source => source.LastErrorSummary)
+            .HasMaxLength(500);
+
         builder.Property(source => source.CreatedAt).IsRequired();
 
         builder.HasIndex(source => source.Name)
@@ -36,6 +64,9 @@ public sealed class ToolSourceConfiguration : IEntityTypeConfiguration<ToolSourc
 
         builder.HasIndex(source => new { source.SourceType, source.IsActive })
             .HasDatabaseName("IX_ToolSources_SourceType_IsActive");
+
+        builder.HasIndex(source => new { source.IsActive, source.IsScheduled, source.NextRunAt })
+            .HasDatabaseName("IX_ToolSources_Schedule");
 
         builder.HasMany(source => source.AiTools)
             .WithOne(tool => tool.Source)
