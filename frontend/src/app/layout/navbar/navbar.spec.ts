@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { Navbar } from './navbar';
 import { AuthService } from '../../auth/auth.service';
 import { ToolBookmarkService } from '../../services/tool-bookmark.service';
+import { routes } from '../../app.routes';
 
 describe('Navbar', () => {
   let component: Navbar;
@@ -20,7 +21,7 @@ describe('Navbar', () => {
     };
     await TestBed.configureTestingModule({
       imports: [Navbar],
-      providers: [provideRouter([]), {
+      providers: [provideRouter(routes), {
         provide: AuthService,
         useValue: { ...authState, logout: vi.fn() },
       }],
@@ -35,6 +36,24 @@ describe('Navbar', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('links to /compare-tools via Compare and navigates cleanly while preserving /compare', async () => {
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector('.compare-nav') as HTMLAnchorElement;
+    expect(link).not.toBeNull();
+    expect(link.textContent?.trim()).toBe('Compare');
+    expect(link.getAttribute('href')).toBe('/compare-tools');
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/compare-tools');
+    fixture.detectChanges();
+    expect(router.url).toBe('/compare-tools');
+    expect(link.classList.contains('is-active')).toBe(true);
+
+    const layoutChildren = routes.find((candidate) => candidate.path === '')?.children ?? [];
+    expect(layoutChildren.find((candidate) => candidate.path === 'compare')).toBeDefined();
+    expect(layoutChildren.find((candidate) => candidate.path === 'compare-tools')).toBeDefined();
   });
 
   it('links to bookmarks and immediately reflects the current bookmark count', () => {
@@ -67,10 +86,14 @@ describe('Navbar', () => {
     auth.currentUser.set({ id: 'u', email: 'user@example.test', roles: ['User'] });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('a[href="/admin"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/preferences"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/collections"]')).toBeNull();
 
     auth.isAuthenticated.set(false);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('a[href="/admin"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/preferences"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/collections"]')).toBeNull();
   });
 
   it('shows Recommended for You for anonymous and authenticated users and scrolls directly on /', async () => {
@@ -133,5 +156,101 @@ describe('Navbar', () => {
     } finally {
       target.remove();
     }
+  });
+
+  it('scrolls to top without resetting query params when clicking AI Tools while already on /ai-tools', async () => {
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    Object.defineProperty(router, 'url', { value: '/ai-tools?search=chatgpt&page=2', configurable: true });
+    const navigateSpy = vi.spyOn(router, 'navigate');
+
+    const doc = TestBed.inject(DOCUMENT);
+    const win = doc.defaultView!;
+    const scrollToSpy = vi.spyOn(win, 'scrollTo').mockImplementation(() => {});
+    doc.documentElement.scrollTop = 450;
+
+    const link = fixture.nativeElement.querySelector('.ai-tools-nav') as HTMLAnchorElement;
+    expect(link).not.toBeNull();
+    link.click();
+    await fixture.whenStable();
+
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    expect(doc.documentElement.scrollTop).toBe(0);
+    scrollToSpy.mockRestore();
+  });
+
+  it('navigates to /ai-tools and resets scroll to top when clicked from another page', async () => {
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    Object.defineProperty(router, 'url', { value: '/ai-tools/chatgpt', configurable: true });
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const win = doc.defaultView!;
+    const scrollToSpy = vi.spyOn(win, 'scrollTo').mockImplementation(() => {});
+    doc.documentElement.scrollTop = 600;
+
+    const link = fixture.nativeElement.querySelector('.ai-tools-nav') as HTMLAnchorElement;
+    link.click();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/ai-tools']);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    expect(doc.documentElement.scrollTop).toBe(0);
+    scrollToSpy.mockRestore();
+  });
+
+  it('scrolls to top on Home click when already on / and clears fragment when on /#recommended-for-you', async () => {
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    Object.defineProperty(router, 'url', { value: '/', configurable: true });
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const win = doc.defaultView!;
+    const scrollToSpy = vi.spyOn(win, 'scrollTo').mockImplementation(() => {});
+    doc.documentElement.scrollTop = 500;
+
+    const link = fixture.nativeElement.querySelector('.home-nav') as HTMLAnchorElement;
+    expect(link).not.toBeNull();
+    link.click();
+    await fixture.whenStable();
+
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    expect(doc.documentElement.scrollTop).toBe(0);
+
+    Object.defineProperty(router, 'url', { value: '/#recommended-for-you', configurable: true });
+    doc.documentElement.scrollTop = 700;
+    link.click();
+    await fixture.whenStable();
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/']);
+    expect(doc.documentElement.scrollTop).toBe(0);
+    scrollToSpy.mockRestore();
+  });
+
+  it('navigates to / and resets scroll to top when Home is clicked from another page', async () => {
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    Object.defineProperty(router, 'url', { value: '/ai-tools', configurable: true });
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const win = doc.defaultView!;
+    const scrollToSpy = vi.spyOn(win, 'scrollTo').mockImplementation(() => {});
+    doc.documentElement.scrollTop = 850;
+
+    const link = fixture.nativeElement.querySelector('.home-nav') as HTMLAnchorElement;
+    link.click();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/']);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    expect(doc.documentElement.scrollTop).toBe(0);
+    scrollToSpy.mockRestore();
   });
 });

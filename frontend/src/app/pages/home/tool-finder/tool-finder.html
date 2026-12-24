@@ -1,0 +1,133 @@
+<div class="finder-card">
+  <div class="finder-header">
+    <span class="eyebrow">AI TOOL MATCHER</span>
+    <h2 id="finder-heading">Find the Right AI Tool for Me</h2>
+    <p>Tell us what you want to accomplish, and we'll help you discover the AI tools that fit your needs.</p>
+  </div>
+
+  <form class="finder-form" (submit)="submitToolMatch($event)" novalidate>
+    <label class="finder-label" for="tool-match-query">Describe your goals, tasks, or problems</label>
+    <textarea
+      id="tool-match-query"
+      name="query"
+      rows="3"
+      [maxLength]="matchMaxLength"
+      placeholder="e.g. I need an AI tool to help me research topics, summarize documents, and write technical content..."
+      [value]="matchQuery()"
+      (input)="onMatchQueryInput($event)"
+      (blur)="markMatchTouched()"
+      [attr.aria-invalid]="matchValidationMessage() ? 'true' : null"
+      [attr.aria-describedby]="matchValidationMessage() ? 'tool-match-error' : 'tool-match-hint'"
+    ></textarea>
+
+    <div class="finder-form-footer">
+      <div class="finder-meta">
+        @if (matchValidationMessage(); as errorMessage) {
+          <p id="tool-match-error" class="finder-error" role="alert">{{ errorMessage }}</p>
+        } @else {
+          <p id="tool-match-hint" class="finder-hint">Minimum {{ matchMinLength }} characters required.</p>
+        }
+        <span class="finder-counter" aria-live="polite">{{ matchQuery().length }} / {{ matchMaxLength }}</span>
+      </div>
+
+      <div class="finder-actions">
+        @if (matchQuery().length > 0 || matchHasSearched()) {
+          <button
+            class="secondary-button finder-clear"
+            type="button"
+            [disabled]="matchLoading()"
+            (click)="clearToolMatch()"
+          >
+            Clear
+          </button>
+        }
+        <button
+          class="primary-button finder-submit"
+          type="submit"
+          [disabled]="!isMatchQueryValid() || matchLoading()"
+        >
+          @if (matchLoading()) {
+            Finding Tools…
+          } @else {
+            Find Matching Tools <span aria-hidden="true">→</span>
+          }
+        </button>
+      </div>
+    </div>
+  </form>
+
+  @if (matchLoading()) {
+    <p class="recommendation-state finder-state" role="status">Finding the best matching AI tools…</p>
+  } @else if (matchError()) {
+    <div class="recommendation-state finder-state" role="alert">
+      <p>Matching tools could not be loaded right now. Please try again.</p>
+      <button class="primary-button" type="button" (click)="retryToolMatch()">Retry</button>
+    </div>
+  } @else if (matchHasSearched() && matchResults().length === 0) {
+    <div class="recommendation-state finder-state" role="status">
+      <p>No published AI tools closely matched your description. Try describing another task, goal, or problem.</p>
+      <a class="secondary-button" href="/ai-tools" (click)="browseCatalog.emit($event)">Browse All AI Tools <span aria-hidden="true">→</span></a>
+    </div>
+  } @else if (matchResults().length > 0) {
+    <div class="finder-results-grid" aria-label="Matched AI tools">
+      @for (tool of matchResults(); track tool.id) {
+        <article class="finder-result-card">
+          <div class="rec-card-top">
+            @if (hasValidLogo(tool)) {
+              <img
+                class="rec-logo"
+                [src]="tool.logoUrl"
+                [alt]="tool.name + ' logo'"
+                (error)="markLogoFailed(tool.id)"
+              />
+            } @else {
+              <span class="rec-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
+            }
+            <span class="rec-category">{{ tool.category?.name?.trim() || 'Uncategorized' }}</span>
+          </div>
+
+          <h3>{{ tool.name }}</h3>
+          <p class="finder-result-description">{{ tool.shortDescription }}</p>
+
+          @if (tool.matchedUseCases.length > 0) {
+            <ul class="finder-use-cases" aria-label="Matched use cases">
+              @for (useCase of tool.matchedUseCases; track useCase) {
+                <li>{{ useCase }}</li>
+              }
+            </ul>
+          }
+
+          @if (tool.matchReasons.length > 0) {
+            <div class="finder-reasons">
+              <span class="finder-reasons-label">Why it matches</span>
+              <ul>
+                @for (reason of tool.matchReasons; track reason) {
+                  <li>{{ reason }}</li>
+                }
+              </ul>
+            </div>
+          }
+
+          <div class="finder-result-actions">
+            <a
+              class="rec-details-cue"
+              [routerLink]="['/ai-tools', tool.slug]"
+              [attr.aria-label]="'View ' + tool.name + ' details'"
+            >
+              View Details <span aria-hidden="true">→</span>
+            </a>
+            <a
+              class="secondary-button finder-visit-link"
+              [href]="tool.officialUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="'Visit ' + tool.name + ' official website in a new tab'"
+            >
+              Official Website <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </article>
+      }
+    </div>
+  }
+</div>

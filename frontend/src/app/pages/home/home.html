@@ -23,6 +23,62 @@
     </div>
   </section>
 
+  <section id="find-right-tool" class="finder-section" aria-labelledby="finder-heading">
+    <app-tool-finder (browseCatalog)="openCatalog($event)" />
+  </section>
+
+  <section id="recommended-for-you" class="featured-section" aria-labelledby="recommended-heading">
+    <div class="featured-header">
+      <div class="featured-heading-copy">
+        <span class="eyebrow">FEATURED PICKS</span>
+        <h2 id="recommended-heading">Recommended for You</h2>
+        <p>Explore standout AI tools across writing, coding, research, and image generation.</p>
+      </div>
+      <a class="secondary-button view-all-link" href="/ai-tools" (click)="openCatalog($event)">View All Tools <span aria-hidden="true">→</span></a>
+    </div>
+
+    @if (featuredLoading()) {
+      <p class="recommendation-state" role="status">Loading recommended AI tools…</p>
+    } @else if (featuredError()) {
+      <div class="recommendation-state" role="alert">
+        <p>Recommended tools could not be loaded right now.</p>
+        <button class="primary-button" type="button" (click)="retryFeaturedTools()">Retry</button>
+      </div>
+    } @else if (featuredTools().length === 0) {
+      <div class="recommendation-state">
+        <p>No featured AI tools are published yet. Browse the public catalog to explore available tools.</p>
+        <a class="secondary-button" href="/ai-tools" (click)="openCatalog($event)">View All Tools</a>
+      </div>
+    } @else {
+      <div class="featured-grid">
+        @for (tool of featuredTools(); track tool.id) {
+          <a
+            class="recommendation-card featured-card"
+            [routerLink]="['/ai-tools', tool.slug]"
+            [attr.aria-label]="'View ' + tool.name + ' details'"
+          >
+            <div class="rec-card-top">
+              @if (hasValidLogo(tool)) {
+                <img
+                  class="rec-logo"
+                  [src]="tool.logoUrl"
+                  [alt]="tool.name + ' logo'"
+                  (error)="markLogoFailed(tool.id)"
+                />
+              } @else {
+                <span class="rec-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
+              }
+              <span class="rec-category">{{ tool.category?.name?.trim() || 'Uncategorized' }}</span>
+            </div>
+            <h3>{{ tool.name }}</h3>
+            <p>{{ tool.shortDescription }}</p>
+            <span class="rec-details-cue">View Details <span aria-hidden="true">→</span></span>
+          </a>
+        }
+      </div>
+    }
+  </section>
+
   <section class="why-section" aria-labelledby="why-heading">
     <div class="section-heading">
       <span class="eyebrow">A BETTER WAY TO EXPLORE</span>
@@ -49,60 +105,17 @@
     </div>
   </section>
 
-  <section id="recommended-for-you" class="recommendations-section" aria-labelledby="recommended-heading">
-    <div class="section-heading">
-      <span class="eyebrow">PERSONALIZED PICKS</span>
-      <h2 id="recommended-heading">Recommended for You</h2>
+  <footer class="home-footer" aria-label="Site footer">
+    <div class="footer-brand-block">
+      <div class="footer-brand">
+        <span class="footer-brand-mark" aria-hidden="true">✦</span>
+        <span>AI Compass <span class="footer-brand-version">V2</span></span>
+      </div>
+      <p class="footer-description">Discover, compare and find the right AI tools for your needs.</p>
     </div>
-
-    @if (!auth.isAuthenticated()) {
-      <div class="recommendation-state">
-        <p>Sign in to set your interests and see personalized AI tool recommendations.</p>
-        <div class="recommendation-state-actions">
-          <a class="primary-button" routerLink="/login">Sign in</a>
-          <a class="secondary-button" routerLink="/signup">Create account</a>
-        </div>
-      </div>
-    } @else if (recommendationService.preferencesLoading() || recommendationService.recommendationsLoading()) {
-      <p class="recommendation-state" role="status">Loading your recommendations…</p>
-    } @else if (recommendationService.preferencesError() || recommendationService.recommendationsError()) {
-      <div class="recommendation-state" role="alert">
-        <p>Recommendations could not be loaded right now.</p>
-        <button class="primary-button" type="button" (click)="retryRecommendations()">Retry</button>
-      </div>
-    } @else if (!recommendationService.preferences()?.hasConfiguredInterests) {
-      <div class="recommendation-state">
-        <p>You haven't configured your interests yet. Choose categories or use cases to get started.</p>
-        <a class="primary-button" routerLink="/preferences">Configure interests</a>
-      </div>
-    } @else if (recommendationService.recommendations().length === 0) {
-      <div class="recommendation-state">
-        <p>No published AI tools match your current interests yet.</p>
-        <div class="recommendation-state-actions">
-          <a class="secondary-button" routerLink="/preferences">Update preferences</a>
-          <a class="secondary-button" routerLink="/ai-tools">Explore catalog</a>
-        </div>
-      </div>
-    } @else {
-      <div class="recommendations-grid">
-        @for (tool of recommendationService.recommendations(); track tool.id) {
-          <article class="recommendation-card">
-            <div class="rec-card-top">
-              @if (tool.logoUrl?.trim()) {
-                <img class="rec-logo" [src]="tool.logoUrl" [alt]="tool.name + ' logo'" />
-              } @else {
-                <span class="rec-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
-              }
-              @if (tool.category?.name?.trim()) {
-                <span class="rec-category">{{ tool.category?.name }}</span>
-              }
-            </div>
-            <h3>{{ tool.name }}</h3>
-            <p>{{ tool.shortDescription }}</p>
-            <a class="rec-details-link" [routerLink]="['/ai-tools', tool.slug]">View Details</a>
-          </article>
-        }
-      </div>
-    }
-  </section>
+    <div class="footer-meta">
+      <p>© 2026 AI Compass. All rights reserved.</p>
+      <p class="footer-tagline">Made for AI explorers.</p>
+    </div>
+  </footer>
 </div>

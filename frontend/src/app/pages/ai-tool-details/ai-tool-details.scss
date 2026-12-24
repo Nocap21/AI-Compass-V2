@@ -41,21 +41,6 @@
 .not-found h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); }
 .not-found p { max-width: 500px; margin: 0.8rem auto 1.5rem; color: var(--color-muted); line-height: 1.7; }
 
-.collections-picker { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--color-border); }
-.collections-picker-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
-.collections-picker-header h2 { margin: 0; font-size: 1rem; color: var(--color-primary-dark); }
-.collections-manage-link { color: var(--color-primary); font-size: 0.85rem; font-weight: 650; text-decoration: none; }
-.collections-manage-link:hover { text-decoration: underline; }
-.collections-status { margin: 0 0 0.75rem; color: var(--color-muted); font-size: 0.9rem; }
-.collections-error { margin: 0.5rem 0; color: #b91c1c; font-size: 0.88rem; font-weight: 600; }
-.collection-chip-list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.85rem; }
-.collection-chip { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.2rem; padding: 0.35rem 0.8rem; border: 1px solid var(--color-border); border-radius: 999px; background: #fff; color: var(--color-text); cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 650; }
-.collection-chip:hover { border-color: var(--color-primary); color: var(--color-primary); }
-.collection-chip.is-member { border-color: var(--color-primary); background: #eef1ff; color: var(--color-primary-dark); }
-.quick-collection-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-.quick-collection-form input { flex: 1 1 12rem; min-height: 2.4rem; padding: 0.45rem 0.75rem; border: 1px solid var(--color-border); border-radius: 0.6rem; font: inherit; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
-
 @media (max-width: 600px) {
   .tool-details { width: min(100% - 2rem, 900px); padding: 2rem 0 3rem; }
   .eyebrow { margin-top: 1.8rem; }

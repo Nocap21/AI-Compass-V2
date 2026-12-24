@@ -6,6 +6,7 @@ import { API_BASE_URL } from '../config/api.config';
 import type { PagedResponse } from '../models/paged-response';
 import type { ToolDetail } from '../models/tool-detail';
 import type { ToolListItem } from '../models/tool-list-item';
+import type { ToolMatchResponse } from '../models/tool-match';
 import { AiToolService } from './ai-tool.service';
 
 describe('AiToolService', () => {
@@ -91,5 +92,126 @@ describe('AiToolService', () => {
       { status: 503, statusText: 'Service Unavailable' },
     );
     expect(receivedError?.status).toBe(503);
+  });
+
+  it('selects and orders the six featured tools from the public catalog response', () => {
+    const catalog: ToolListItem[] = [
+      { ...tool, id: 1, name: 'Other Tool', slug: 'other-tool' },
+      { ...tool, id: 2, name: 'Midjourney', slug: 'midjourney' },
+      { ...tool, id: 3, name: 'Perplexity AI', slug: 'perplexity-ai' },
+      { ...tool, id: 4, name: 'Google Gemini', slug: 'google-gemini' },
+      { ...tool, id: 5, name: 'GitHub Copilot', slug: 'github' },
+      { ...tool, id: 6, name: 'Claude', slug: 'claude' },
+      { ...tool, id: 7, name: 'ChatGPT', slug: 'chatgpt' },
+    ];
+    let featured: ToolListItem[] | undefined;
+
+    service.getFeaturedTools().subscribe((items) => (featured = items));
+
+    const request = httpTestingController.expectOne(
+      `${API_BASE_URL}/tools?page=1&pageSize=100&sortBy=name&sortDirection=asc`,
+    );
+    request.flush({ items: catalog, page: 1, pageSize: 100, totalCount: catalog.length, totalPages: 1 });
+
+    expect(featured?.map((item) => item.name)).toEqual([
+      'ChatGPT',
+      'Claude',
+      'Google Gemini',
+      'Perplexity AI',
+      'GitHub Copilot',
+      'Midjourney',
+    ]);
+  });
+
+  it('queries missing featured tools across additional catalog pages when totalPages > 1', () => {
+    let featured: ToolListItem[] | undefined;
+
+    service.getFeaturedTools().subscribe((items) => (featured = items));
+
+    const firstPage = httpTestingController.expectOne(
+      `${API_BASE_URL}/tools?page=1&pageSize=100&sortBy=name&sortDirection=asc`,
+    );
+    firstPage.flush({
+      items: [
+        { ...tool, id: 10, name: 'ChatGPT', slug: 'chatgpt' },
+        { ...tool, id: 8, name: 'GitHub Copilot', slug: 'github' },
+        { ...tool, id: 11, name: 'Midjourney', slug: 'midjourney' },
+        { ...tool, id: 9, name: 'Perplexity AI', slug: 'perplexity-ai' },
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 150,
+      totalPages: 2,
+    });
+
+    const claudeReq = httpTestingController.expectOne(
+      `${API_BASE_URL}/tools?page=1&pageSize=20&sortBy=name&sortDirection=asc&search=Claude`,
+    );
+    const geminiReq = httpTestingController.expectOne(
+      `${API_BASE_URL}/tools?page=1&pageSize=20&sortBy=name&sortDirection=asc&search=Gemini`,
+    );
+    claudeReq.flush({
+      items: [{ ...tool, id: 12, name: 'Claude', slug: 'claude' }],
+      page: 1,
+      pageSize: 20,
+      totalCount: 1,
+      totalPages: 1,
+    });
+    geminiReq.flush({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      totalCount: 0,
+      totalPages: 0,
+    });
+
+    expect(featured?.map((item) => item.name)).toEqual([
+      'ChatGPT',
+      'Claude',
+      'Perplexity AI',
+      'GitHub Copilot',
+      'Midjourney',
+    ]);
+  });
+
+  it('posts public tool match queries to /api/tools/match and returns matched items', () => {
+    const mockResponse: ToolMatchResponse = {
+      query: 'write professional emails',
+      items: [
+        {
+          id: 11,
+          name: 'Word Helper',
+          slug: 'word-helper',
+          shortDescription: 'A writing assistant.',
+          officialUrl: 'https://example.test/',
+          logoUrl: null,
+          category,
+          matchedUseCases: ['Writing'],
+          matchReasons: ['Matches use case: Writing', 'Category: Writing'],
+        },
+      ],
+    };
+    let received: ToolMatchResponse | undefined;
+
+    service.matchTools('write professional emails').subscribe((value) => (received = value));
+
+    const request = httpTestingController.expectOne(`${API_BASE_URL}/tools/match`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ query: 'write professional emails' });
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    request.flush(mockResponse);
+    expect(received).toEqual(mockResponse);
+  });
+
+  it('propagates HTTP errors from matchTools', () => {
+    let receivedError: HttpErrorResponse | undefined;
+    service.matchTools('write emails').subscribe({
+      error: (error: HttpErrorResponse) => (receivedError = error),
+    });
+
+    httpTestingController
+      .expectOne(`${API_BASE_URL}/tools/match`)
+      .flush({ title: 'Too Many Requests' }, { status: 429, statusText: 'Too Many Requests' });
+    expect(receivedError?.status).toBe(429);
   });
 });

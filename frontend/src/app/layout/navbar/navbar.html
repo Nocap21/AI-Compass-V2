@@ -6,14 +6,29 @@
     </a>
 
     <div class="navbar-links">
-      <a routerLink="/" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Home</a>
+      <a
+        class="home-nav"
+        href="/"
+        [class.is-active]="isHomeActive()"
+        [attr.aria-current]="isHomeActive() ? 'page' : null"
+        (click)="navigateToHome($event)"
+      >Home</a>
       <a
         class="recommended-nav"
         routerLink="/"
         fragment="recommended-for-you"
         (click)="navigateToRecommendations($event)"
       >Recommended for You</a>
-      <a routerLink="/ai-tools" routerLinkActive="is-active" ariaCurrentWhenActive="page">AI Tools</a>
+      <a
+        class="ai-tools-nav"
+        href="/ai-tools"
+        [class.is-active]="isAiToolsActive()"
+        [attr.aria-current]="isAiToolsActive() ? 'page' : null"
+        (click)="navigateToAiTools($event)"
+      >AI Tools</a>
+      <a class="compare-nav" routerLink="/compare-tools" routerLinkActive="is-active" ariaCurrentWhenActive="page">
+        Compare
+      </a>
       <a class="bookmark-nav" routerLink="/bookmarks" routerLinkActive="is-active" ariaCurrentWhenActive="page">
         Bookmarks
         <span
@@ -24,8 +39,6 @@
       </a>
       @if (auth.initialized()) {
         @if (auth.isAuthenticated()) {
-          <a routerLink="/collections" routerLinkActive="is-active" ariaCurrentWhenActive="page">Collections</a>
-          <a routerLink="/preferences" routerLinkActive="is-active" ariaCurrentWhenActive="page">Preferences</a>
           @if (auth.currentUser()?.roles?.includes('Admin')) {
             <a routerLink="/admin" routerLinkActive="is-active" ariaCurrentWhenActive="page">Admin</a>
           }

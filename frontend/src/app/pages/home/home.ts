@@ -1,36 +1,58 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, effect, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AuthService } from '../../auth/auth.service';
-import { RecommendationService } from '../../services/recommendation.service';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, map, of, startWith, Subject, switchMap } from 'rxjs';
+import type { ToolListItem } from '../../models/tool-list-item';
+import { AiToolService } from '../../services/ai-tool.service';
+import { isModifiedNavigationClick, scrollDocumentToTop } from '../../utils/navigation-scroll';
+import { ToolFinder } from './tool-finder/tool-finder';
+
+type FeaturedToolsResult = { tools: ToolListItem[] } | { error: true };
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, ToolFinder],
   selector: 'app-home',
   styleUrl: './home.scss',
   templateUrl: './home.html',
 })
 export class Home implements OnInit {
-  readonly auth = inject(AuthService);
-  readonly recommendationService = inject(RecommendationService);
+  private readonly aiToolService = inject(AiToolService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly featuredReload$ = new Subject<void>();
 
-  constructor() {
-    effect(() => {
-      const candidateAuth = (this.auth as { isAuthenticated?: (() => boolean) | boolean }).isAuthenticated;
-      const isAuthenticated = typeof candidateAuth === 'function' ? candidateAuth() : Boolean(candidateAuth);
-      const pref = this.recommendationService.preferences();
-
-      if (isAuthenticated && pref?.hasConfiguredInterests) {
-        void this.recommendationService.loadRecommendations();
-      }
-    });
-  }
+  readonly featuredTools = signal<ToolListItem[]>([]);
+  readonly featuredLoading = signal(true);
+  readonly featuredError = signal(false);
+  readonly failedLogoIds = signal<ReadonlySet<number>>(new Set());
 
   ngOnInit(): void {
+    this.featuredReload$
+      .pipe(
+        startWith(undefined),
+        switchMap(() => {
+          this.featuredLoading.set(true);
+          this.featuredError.set(false);
+          return this.aiToolService.getFeaturedTools().pipe(
+            map((tools) => ({ tools }) as FeaturedToolsResult),
+            catchError(() => of({ error: true } as FeaturedToolsResult)),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        this.featuredLoading.set(false);
+        if ('tools' in result) {
+          this.featuredTools.set(result.tools);
+          this.featuredError.set(false);
+        } else {
+          this.featuredError.set(true);
+        }
+      });
+
     this.route.fragment
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((fragment) => {
@@ -49,12 +71,31 @@ export class Home implements OnInit {
     }, 0);
   }
 
-  retryRecommendations(): void {
-    const pref = this.recommendationService.preferences();
-    if (!pref) {
-      void this.recommendationService.loadPreferences();
-    } else {
-      void this.recommendationService.loadRecommendations();
+  retryFeaturedTools(): void {
+    this.featuredReload$.next();
+  }
+
+  async openCatalog(event: Event): Promise<void> {
+    if (isModifiedNavigationClick(event)) return;
+    event.preventDefault();
+
+    const navigated = await this.router.navigate(['/ai-tools']);
+    if (navigated) {
+      scrollDocumentToTop(this.document);
+      this.document.defaultView?.requestAnimationFrame?.(() => scrollDocumentToTop(this.document));
     }
+  }
+
+  hasValidLogo(tool: ToolListItem): boolean {
+    return Boolean(tool.logoUrl?.trim()) && !this.failedLogoIds().has(tool.id);
+  }
+
+  markLogoFailed(toolId: number): void {
+    this.failedLogoIds.update((ids) => {
+      if (ids.has(toolId)) return ids;
+      const next = new Set(ids);
+      next.add(toolId);
+      return next;
+    });
   }
 }

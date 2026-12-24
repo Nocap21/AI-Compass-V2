@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, provideRouter, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { AuthService } from './auth.service';
@@ -25,6 +27,48 @@ describe('authGuard and public route configuration', () => {
       expect(route).toBeDefined();
       expect(route?.canActivate).toBeUndefined();
     }
+    expect(children.find((candidate) => candidate.path === 'preferences')).toBeUndefined();
+    expect(children.find((candidate) => candidate.path === 'collections')).toBeUndefined();
+    expect(children.find((candidate) => candidate.path === 'collections/:id')).toBeUndefined();
+    expect(routes[routes.length - 1]).toEqual({ path: '**', redirectTo: '/' });
+  });
+
+  it('redirects /preferences and other unmatched routes to / while preserving valid routes and query params', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: {
+            initialize: () => Promise.resolve(),
+            isAuthenticated: () => false,
+            initialized: () => true,
+            currentUser: () => null,
+          },
+        },
+      ],
+    });
+    const router = TestBed.inject(Router);
+
+    expect(await router.navigateByUrl('/preferences')).toBe(true);
+    expect(router.url).toBe('/');
+
+    expect(await router.navigateByUrl('/non-existent/path')).toBe(true);
+    expect(router.url).toBe('/');
+
+    expect(await router.navigateByUrl('/ai-tools?search=chatgpt')).toBe(true);
+    expect(router.url).toBe('/ai-tools?search=chatgpt');
+
+    expect(await router.navigateByUrl('/ai-tools/chatgpt')).toBe(true);
+    expect(router.url).toBe('/ai-tools/chatgpt');
+
+    expect(await router.navigateByUrl('/collections')).toBe(true);
+    expect(router.url).toBe('/');
+
+    expect(await router.navigateByUrl('/collections/1')).toBe(true);
+    expect(router.url).toBe('/');
   });
 
   it('redirects an anonymous protected navigation to login with an internal return URL', async () => {

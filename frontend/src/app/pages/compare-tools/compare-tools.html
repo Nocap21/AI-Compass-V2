@@ -1,0 +1,176 @@
+<section class="compare-tools-page" aria-labelledby="compare-tools-title">
+  <header class="page-heading">
+    <span class="eyebrow">SIDE-BY-SIDE DISCOVERY</span>
+    <h1 id="compare-tools-title">Compare AI Tools</h1>
+    <p>Pick any two tools to see how they stack up on rating, price, platforms, and more.</p>
+  </header>
+
+  @if (catalogLoading()) {
+    <p class="state-panel" role="status">Loading published AI tools…</p>
+  } @else if (catalogError()) {
+    <div class="state-panel" role="alert">
+      <p>Published AI tools could not be loaded right now.</p>
+      <button class="primary-button" type="button" (click)="retryCatalog()">Retry</button>
+    </div>
+  } @else if (tools().length === 0) {
+    <div class="state-panel empty-state">
+      <h2>No published AI tools available</h2>
+      <p>There are currently no published AI tools in the catalog to compare.</p>
+      <a class="primary-button" routerLink="/ai-tools">Explore AI Tools</a>
+    </div>
+  } @else {
+    <div class="selector-card">
+      <div class="selector-grid">
+        <div class="selector-field">
+          <label for="first-tool-select">First AI Tool</label>
+          <select
+            id="first-tool-select"
+            [value]="firstToolSlug()"
+            (change)="onFirstToolChange($event)"
+          >
+            <option value="" [selected]="firstToolSlug() === ''">Select a tool…</option>
+            @for (tool of tools(); track tool.slug) {
+              <option
+                [value]="tool.slug"
+                [selected]="tool.slug === firstToolSlug()"
+                [disabled]="tool.slug === secondToolSlug()"
+              >
+                {{ tool.name }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="selector-field">
+          <label for="second-tool-select">Second AI Tool</label>
+          <select
+            id="second-tool-select"
+            [value]="secondToolSlug()"
+            (change)="onSecondToolChange($event)"
+          >
+            <option value="" [selected]="secondToolSlug() === ''">Select a tool…</option>
+            @for (tool of tools(); track tool.slug) {
+              <option
+                [value]="tool.slug"
+                [selected]="tool.slug === secondToolSlug()"
+                [disabled]="tool.slug === firstToolSlug()"
+              >
+                {{ tool.name }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="selector-actions">
+          <button
+            class="primary-button compare-submit"
+            type="button"
+            [disabled]="!canCompare() || comparing()"
+            (click)="compare()"
+          >
+            {{ comparing() ? 'Comparing…' : 'Compare' }}
+          </button>
+        </div>
+      </div>
+
+      @if (duplicateNotice()) {
+        <p class="selector-notice" role="status">{{ duplicateNotice() }}</p>
+      } @else if (tools().length === 1) {
+        <p class="selector-notice" role="status">
+          Only one published AI tool is currently available. At least two different tools are needed to compare.
+        </p>
+      }
+    </div>
+
+    @if (comparing()) {
+      <p class="state-panel" role="status">Loading tool comparison…</p>
+    } @else if (unavailableNames().length > 0) {
+      <div class="state-panel unavailable-state" role="alert">
+        <h2>Selected tool unavailable</h2>
+        <p>
+          {{ unavailableNames().join(' and ') }}
+          {{ unavailableNames().length === 1 ? 'is' : 'are' }} no longer publicly available or has been unpublished.
+          Please choose two published tools to compare.
+        </p>
+        <button class="primary-button" type="button" (click)="chooseAgain()">Choose again</button>
+      </div>
+    } @else if (compareError()) {
+      <div class="state-panel" role="alert">
+        <p>Tool comparison could not be loaded right now.</p>
+        <button class="primary-button" type="button" (click)="retryCompare()">Retry</button>
+      </div>
+    } @else if (comparedTools(); as pair) {
+      <div
+        class="table-scroll"
+        tabindex="0"
+        aria-label="Side-by-side AI tool comparison table"
+      >
+        <table>
+          <thead>
+            <tr>
+              <th class="attribute-heading" scope="col">Information</th>
+              @for (tool of pair; track tool.slug) {
+                <th scope="col">
+                  <div class="tool-heading">
+                    @if (hasValidLogo(tool)) {
+                      <img
+                        class="tool-logo"
+                        [src]="tool.logoUrl"
+                        [alt]="tool.name + ' logo'"
+                        (error)="markLogoFailed(tool.id)"
+                      />
+                    } @else {
+                      <span class="tool-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
+                    }
+                    <h2>{{ tool.name }}</h2>
+                    <a class="details-link" [routerLink]="['/ai-tools', tool.slug]">View details</a>
+                  </div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Category</th>
+              @for (tool of pair; track tool.slug) {
+                <td>{{ tool.category?.name?.trim() || 'Not provided' }}</td>
+              }
+            </tr>
+            <tr>
+              <th scope="row">Short description</th>
+              @for (tool of pair; track tool.slug) {
+                <td>{{ tool.shortDescription.trim() || 'Not provided' }}</td>
+              }
+            </tr>
+            <tr>
+              <th scope="row">Description</th>
+              @for (tool of pair; track tool.slug) {
+                <td>{{ tool.description?.trim() || 'Not provided' }}</td>
+              }
+            </tr>
+            <tr>
+              <th scope="row">Official website</th>
+              @for (tool of pair; track tool.slug) {
+                <td>
+                  @if (tool.officialUrl.trim()) {
+                    <a [href]="tool.officialUrl" target="_blank" rel="noopener noreferrer">
+                      Visit official website <span aria-hidden="true">↗</span>
+                    </a>
+                  } @else {
+                    Not provided
+                  }
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row">Status</th>
+              @for (tool of pair; track tool.slug) {
+                <td>Published</td>
+              }
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</section>
