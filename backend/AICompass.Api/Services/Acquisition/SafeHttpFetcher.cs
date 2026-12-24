@@ -110,6 +110,9 @@ public sealed class SafeHttpFetcher(
             return Failure(url, null, urlError ?? "INVALID_URL", "URL is not a valid public HTTP/HTTPS address.", false);
         }
 
+        var initialUri = new Uri(currentUrl);
+        var allowBearerToken = !string.IsNullOrWhiteSpace(requestOptions.BearerToken);
+
         using var overallTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         overallTimeoutCts.CancelAfter(settings.HttpRequestTimeout);
         var token = overallTimeoutCts.Token;
@@ -134,7 +137,7 @@ public sealed class SafeHttpFetcher(
                 request.Headers.Accept.ParseAdd(requestOptions.AcceptHeader);
             }
 
-            if (!string.IsNullOrWhiteSpace(requestOptions.BearerToken))
+            if (allowBearerToken)
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", requestOptions.BearerToken);
             }
@@ -185,6 +188,12 @@ public sealed class SafeHttpFetcher(
                     if (!urlNormalizer.TryNormalizePublicHttpUrl(resolvedLocation, out var nextUrl, out var redirectUrlError))
                     {
                         return Failure(currentUrl, statusCode, redirectUrlError ?? "UNSAFE_REDIRECT", "Redirect destination is not a valid public HTTP/HTTPS URL.", false);
+                    }
+
+                    // Latch BearerToken off after any cross-origin redirect so it cannot be re-sent later.
+                    if (allowBearerToken && !IsSameOrigin(initialUri, new Uri(nextUrl)))
+                    {
+                        allowBearerToken = false;
                     }
 
                     currentUrl = nextUrl;
@@ -249,6 +258,21 @@ public sealed class SafeHttpFetcher(
         }
 
         return Failure(currentUrl, null, "TOO_MANY_REDIRECTS", "Target URL exceeded maximum redirect hops.", false);
+    }
+
+    private static bool IsSameOrigin(Uri left, Uri right) =>
+        string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+        GetEffectivePort(left) == GetEffectivePort(right);
+
+    private static int GetEffectivePort(Uri uri)
+    {
+        if (!uri.IsDefaultPort)
+        {
+            return uri.Port;
+        }
+
+        return uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ? 443 : 80;
     }
 
     private static bool IsRedirectStatusCode(HttpStatusCode statusCode) =>

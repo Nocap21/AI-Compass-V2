@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Http.Json;
+using AICompass.Api.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace AICompass.Api.IntegrationTests;
@@ -118,6 +122,67 @@ public sealed class CsrfCorsIntegrationTests(IntegrationTestCollectionFixture fi
         Assert.False(response.Headers.Contains("Access-Control-Allow-Credentials"));
         Assert.False(response.Headers.Contains("Access-Control-Allow-Methods"));
         Assert.False(response.Headers.Contains("Access-Control-Allow-Headers"));
+    }
+
+    [Fact]
+    public async Task SecurityHeaders_NonDevelopmentPipelineSetsBaselineHeadersAndHsts()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        using var client = helpers.CreateStatelessHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/health");
+        request.Headers.Host = "app.example.com";
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("strict-origin-when-cross-origin", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Equal("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains("max-age=", Assert.Single(response.Headers.GetValues("Strict-Transport-Security")),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SecurityHeaders_UnhandledExceptionReturns500WithBaselineHeadersAndHsts()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        helpers.SkipIfDatabaseFixtureDisabled();
+
+        using var throwingFactory = new IntegrationTestApplicationFactory(
+            fixture.Database,
+            configureTestServices: services =>
+            {
+                services.RemoveAll<ILoginCredentialValidationService>();
+                services.AddScoped<ILoginCredentialValidationService, ThrowingLoginCredentialValidator>();
+            });
+        throwingFactory.StartHostWithIsolatedConfiguration();
+
+        using var client = new HttpClient(throwingFactory.Server.CreateHandler(), disposeHandler: true)
+        {
+            BaseAddress = new Uri("https://localhost"),
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new { Email = "error-check@example.invalid", Password = "Test!Password123" }),
+        };
+        request.Headers.Host = "app.example.com";
+        request.Headers.Add("Origin", IntegrationTestApplicationFactory.AllowedOrigin);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("strict-origin-when-cross-origin", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Equal("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains("max-age=", Assert.Single(response.Headers.GetValues("Strict-Transport-Security")),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class ThrowingLoginCredentialValidator : ILoginCredentialValidationService
+    {
+        public Task<LoginCredentialValidationResult> ValidateAsync(string? email, string? password) =>
+            throw new InvalidOperationException("Simulated unhandled failure for security header verification.");
     }
 
     private static HttpRequestMessage CreateCookieOperationPreflight(string path, string origin)

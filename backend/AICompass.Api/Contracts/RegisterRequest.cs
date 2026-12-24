@@ -15,5 +15,6 @@ public sealed class RegisterRequest
     public string Email { get; init; } = string.Empty;
 
     [Required]
+    [StringLength(1024)]
     public string Password { get; init; } = string.Empty;
 }

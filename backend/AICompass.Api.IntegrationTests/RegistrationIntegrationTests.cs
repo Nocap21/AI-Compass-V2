@@ -120,6 +120,34 @@ public sealed class RegistrationIntegrationTests(IntegrationTestCollectionFixtur
         Assert.Empty(await helpers.GetEmailOutboxSnapshotsAsync(email));
     }
 
+    [Fact]
+    public async Task Register_RejectsOverLimitPasswordWithoutCreatingUserOrSession()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        using var client = helpers.CreateStatelessHttpsClient();
+        var email = $"over-limit-password-{Guid.NewGuid():N}@integration.test";
+        using var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            FullName = "Valid Integration User",
+            Email = email,
+            Password = "Aa1!" + new string('x', 1021),
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ValidationProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Contains("Password", problem.Errors.Keys);
+        Assert.DoesNotContain("FullName", problem.Errors.Keys);
+        Assert.DoesNotContain("Email", problem.Errors.Keys);
+
+        using var scope = fixture.Factory!.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        Assert.Null(await users.FindByEmailAsync(email));
+        Assert.Empty(await helpers.GetEmailOutboxSnapshotsAsync(email));
+    }
+
     private const string RegistrationMessage = "If the address can receive email, confirmation instructions will be sent.";
     private sealed record RegistrationAcceptedBody(string Message);
     private sealed record ValidationProblemBody(Dictionary<string, string[]> Errors);

@@ -6,6 +6,7 @@ using AICompass.Api.Services.RefreshTokens;
 using AICompass.Api.Authentication;
 using AICompass.Api.Configuration;
 using AICompass.Api.Identity;
+using AICompass.Api.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -196,6 +197,7 @@ if (DevBootstrapCli.TryParseCommand(args, out var bootstrapCommand))
 }
 
 app.UseExceptionHandler();
+app.UseApplicationSecurityHeaders(app.Environment);
 
 if (app.Environment.IsDevelopment())
 {

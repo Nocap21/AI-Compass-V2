@@ -168,4 +168,139 @@ public sealed class AcquisitionUrlAndSsrfTests
         Assert.False(result.Succeeded);
         Assert.Equal("TOO_MANY_REDIRECTS", result.ErrorCode);
     }
+
+    [Fact]
+    public async Task SafeHttpFetcher_RetainsBearerTokenOnSameOriginRedirect()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var observedAuthHeaders = new List<string?>();
+        var hop = 0;
+        var transport = new StubHttpTransport(request =>
+        {
+            observedAuthHeaders.Add(request.Headers.Authorization?.ToString());
+            hop++;
+            if (hop == 1)
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri("https://public.example.com/dataset-v2");
+                return redirect;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions()),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/dataset",
+            new SafeHttpFetchRequestOptions(["application/json"], 1024 * 1024, BearerToken: "test-only-token"),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["Bearer test-only-token", "Bearer test-only-token"], observedAuthHeaders);
+    }
+
+    [Theory]
+    [InlineData("https://cdn.other.example/dataset")]
+    [InlineData("http://public.example.com/dataset")]
+    [InlineData("https://public.example.com:8443/dataset")]
+    public async Task SafeHttpFetcher_StripsBearerTokenOnCrossOriginRedirect(string redirectTarget)
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var observedRequests = new List<(string Url, string? Auth)>();
+        var hop = 0;
+        var transport = new StubHttpTransport(request =>
+        {
+            observedRequests.Add((request.RequestUri!.AbsoluteUri, request.Headers.Authorization?.ToString()));
+            hop++;
+            if (hop == 1)
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri(redirectTarget);
+                return redirect;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions()),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/dataset",
+            new SafeHttpFetchRequestOptions(["application/json"], 1024 * 1024, BearerToken: "test-only-token"),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, observedRequests.Count);
+        Assert.Equal("Bearer test-only-token", observedRequests[0].Auth);
+        Assert.Null(observedRequests[1].Auth);
+    }
+
+    [Fact]
+    public async Task SafeHttpFetcher_NeverRestoresBearerTokenAfterCrossOriginRedirectBackToOriginalOrigin()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var observedRequests = new List<(string Host, string? Auth)>();
+        var hop = 0;
+        var transport = new StubHttpTransport(request =>
+        {
+            observedRequests.Add((request.RequestUri!.IdnHost, request.Headers.Authorization?.ToString()));
+            hop++;
+            if (hop == 1)
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri("https://bounce.other.example/step");
+                return redirect;
+            }
+
+            if (hop == 2)
+            {
+                var redirectBack = new HttpResponseMessage(HttpStatusCode.Found);
+                redirectBack.Headers.Location = new Uri("https://public.example.com/final");
+                return redirectBack;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions()),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/start",
+            new SafeHttpFetchRequestOptions(["application/json"], 1024 * 1024, BearerToken: "test-only-token"),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(3, observedRequests.Count);
+        Assert.Equal(("public.example.com", "Bearer test-only-token"), observedRequests[0]);
+        Assert.Equal(("bounce.other.example", (string?)null), observedRequests[1]);
+        Assert.Equal(("public.example.com", (string?)null), observedRequests[2]);
+    }
 }

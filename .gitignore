@@ -1,0 +1,30 @@
+# Environment variables and local secrets
+.env
+.env.*
+appsettings.*.local.json
+Secrets*
+*secrets.json
+
+# Certificates and keys
+*.pfx
+*.pem
+*.key
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# Build, test, and publish artifacts
+publish/
+TestResults/
+coverage/
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -28,14 +28,17 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
     private readonly SqlServerIntegrationFixture database;
     private readonly string signingKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(JwtOptionsValidator.MinimumSigningKeyBytes));
     private readonly IReadOnlyDictionary<string, string?> testSettings;
+    private readonly Action<IServiceCollection>? configureTestServices;
     private readonly Action<WebApplicationBuilder> startupConfigurator;
     private bool startupConfigurationApplied;
 
     public IntegrationTestApplicationFactory(
         SqlServerIntegrationFixture database,
-        IReadOnlyDictionary<string, string?>? settingOverrides = null)
+        IReadOnlyDictionary<string, string?>? settingOverrides = null,
+        Action<IServiceCollection>? configureTestServices = null)
     {
         this.database = database ?? throw new ArgumentNullException(nameof(database));
+        this.configureTestServices = configureTestServices;
         SqlServerIntegrationFixture.ValidateOwnedDatabase(database.ConnectionString, database.DatabaseName,
             database.Endpoint ?? throw new InvalidOperationException("The fixture endpoint was not validated."));
         var settings = new Dictionary<string, string?>(CreateTestSettings(database.ConnectionString, signingKey), StringComparer.OrdinalIgnoreCase);
@@ -89,6 +92,7 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
             services.AddSingleton<IntegrationTestAcquisitionTransportSwitch>();
             services.RemoveAll<ISafeHttpTransport>();
             services.AddSingleton<ISafeHttpTransport>(provider => provider.GetRequiredService<IntegrationTestAcquisitionTransportSwitch>());
+            configureTestServices?.Invoke(services);
         });
     }
 

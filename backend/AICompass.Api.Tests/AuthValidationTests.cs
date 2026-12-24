@@ -40,6 +40,30 @@ public sealed class AuthValidationTests
     }
 
     [Fact]
+    public void RegisterRequest_RejectsOverLimitPasswordAndAcceptsMaximumLengthPassword()
+    {
+        var tooLong = new RegisterRequest
+        {
+            FullName = "Ada Lovelace",
+            Email = "ada@example.com",
+            Password = new string('x', 1025),
+        };
+        var tooLongErrors = new List<ValidationResult>();
+        Assert.False(Validator.TryValidateObject(tooLong, new ValidationContext(tooLong), tooLongErrors, validateAllProperties: true));
+        Assert.Contains(tooLongErrors, error => error.MemberNames.Contains(nameof(RegisterRequest.Password)));
+
+        var atLimit = new RegisterRequest
+        {
+            FullName = "Ada Lovelace",
+            Email = "ada@example.com",
+            Password = new string('x', 1024),
+        };
+        var atLimitErrors = new List<ValidationResult>();
+        Assert.True(Validator.TryValidateObject(atLimit, new ValidationContext(atLimit), atLimitErrors, validateAllProperties: true));
+        Assert.Empty(atLimitErrors);
+    }
+
+    [Fact]
     public async Task ApplicationUserValidator_RejectsInvalidFullNameAndTrimsValidName()
     {
         var validator = new ApplicationUserValidator();
