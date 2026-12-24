@@ -2,14 +2,19 @@ using AICompass.Api.Contracts;
 using AICompass.Api.Data;
 using AICompass.Api.Models;
 using AICompass.Api.Models.Enums;
+using AICompass.Api.Services.Matching;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace AICompass.Api.Controllers;
 
 [ApiController]
 [Route("api/tools")]
-public sealed class ToolsController(AICompassDbContext dbContext) : ControllerBase
+public sealed class ToolsController(
+    AICompassDbContext dbContext,
+    IToolMatchCatalogService toolMatchCatalogService) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<PagedResponse<PublicAiToolListItemDto>>(StatusCodes.Status200OK)]
@@ -117,6 +122,39 @@ public sealed class ToolsController(AICompassDbContext dbContext) : ControllerBa
                 title: "AI tool not found",
                 detail: "The requested public AI tool was not found.")
             : Ok(tool);
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("ToolMatchAttempts")]
+    [HttpPost("match")]
+    [ProducesResponseType<ToolMatchResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<ToolMatchResponse>> Match(
+        ToolMatchRequest request,
+        CancellationToken cancellationToken)
+    {
+        var trimmedQuery = request.Query?.Trim() ?? string.Empty;
+        if (trimmedQuery.Length < 3)
+        {
+            ModelState.AddModelError(
+                nameof(request.Query),
+                "Describe what you need in at least 3 characters.");
+        }
+        else if (trimmedQuery.Length > 500)
+        {
+            ModelState.AddModelError(
+                nameof(request.Query),
+                "Description cannot exceed 500 characters.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
+        var response = await toolMatchCatalogService.FindMatchesAsync(trimmedQuery, cancellationToken);
+        return Ok(response);
     }
 
     private IQueryable<AiTool> GetPublicTools() => dbContext.AiTools

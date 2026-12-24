@@ -15,6 +15,7 @@ using Microsoft.Extensions.Options;
 using AICompass.Api.Email;
 using AICompass.Api.Services.Acquisition;
 using AICompass.Api.Services.Acquisition.Adapters;
+using AICompass.Api.Services.Matching;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -37,12 +38,16 @@ if (registrationPermitLimit <= 0)
 var loginPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:LoginPermitLimit") ?? 15;
 if (loginPermitLimit <= 0)
     throw new InvalidOperationException("RateLimiting:LoginPermitLimit must be positive.");
+var toolMatchPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:ToolMatchPermitLimit") ?? 30;
+if (toolMatchPermitLimit <= 0)
+    throw new InvalidOperationException("RateLimiting:ToolMatchPermitLimit must be positive.");
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     AddIpFixedWindowPolicy(options, "RegistrationAttempts", registrationPermitLimit);
     AddIpFixedWindowPolicy(options, "ResendConfirmationAttempts", registrationPermitLimit);
     AddIpFixedWindowPolicy(options, "LoginAttempts", loginPermitLimit);
+    AddIpFixedWindowPolicy(options, "ToolMatchAttempts", toolMatchPermitLimit);
 });
 
 static void AddIpFixedWindowPolicy(RateLimiterOptions options, string policyName, int permitLimit) =>
@@ -159,6 +164,8 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.Path = "/api/auth";
 });
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddSingleton<IToolMatcherService, ToolMatcherService>();
+builder.Services.AddScoped<IToolMatchCatalogService, ToolMatchCatalogService>();
 builder.Services.AddScoped<IAccessTokenIssuer, AccessTokenIssuer>();
 builder.Services.AddSingleton<IRefreshTokenCodec, RefreshTokenCodec>();
 builder.Services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
