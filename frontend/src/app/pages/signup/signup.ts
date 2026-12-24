@@ -2,9 +2,10 @@ import { Component, inject, signal } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../auth/auth.service';
+import { BrandLogoComponent } from '../../components/brand-logo/brand-logo';
 
 @Component({
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BrandLogoComponent],
   selector: 'app-signup',
   styleUrl: './signup.scss',
   templateUrl: './signup.html',

@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, map, of, startWith, Subject, switchMap } from 'rxjs';
 import type { ToolListItem } from '../../models/tool-list-item';
+import { BrandLogoComponent } from '../../components/brand-logo/brand-logo';
 import { AiToolService } from '../../services/ai-tool.service';
 import { isModifiedNavigationClick, scrollDocumentToTop } from '../../utils/navigation-scroll';
 import { ToolFinder } from './tool-finder/tool-finder';
@@ -11,7 +12,7 @@ import { ToolFinder } from './tool-finder/tool-finder';
 type FeaturedToolsResult = { tools: ToolListItem[] } | { error: true };
 
 @Component({
-  imports: [RouterLink, ToolFinder],
+  imports: [RouterLink, ToolFinder, BrandLogoComponent],
   selector: 'app-home',
   styleUrl: './home.scss',
   templateUrl: './home.html',

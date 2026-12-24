@@ -4,11 +4,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
+import { BrandLogoComponent } from '../../components/brand-logo/brand-logo';
 import { ToolBookmarkService } from '../../services/tool-bookmark.service';
 import { isModifiedNavigationClick, scrollDocumentToTop } from '../../utils/navigation-scroll';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, BrandLogoComponent],
   selector: 'app-navbar',
   styleUrl: './navbar.scss',
   templateUrl: './navbar.html',

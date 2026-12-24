@@ -23,30 +23,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 0.65rem;
-  color: var(--color-text);
-  font-size: 1.05rem;
-  font-weight: 750;
-  letter-spacing: -0.035em;
   text-decoration: none;
-  white-space: nowrap;
-}
-
-.brand-mark {
-  display: grid;
-  width: 2.15rem;
-  height: 2.15rem;
-  place-items: center;
-  border-radius: 0.7rem;
-  background: linear-gradient(145deg, #344eaa, #7886f1);
-  box-shadow: 0 5px 12px rgb(64 83 179 / 25%);
-  color: #fff;
-  font-size: 1.1rem;
-}
-
-.brand-version {
-  color: var(--color-muted);
-  font-weight: 550;
 }
 
 .navbar-links {
@@ -124,16 +101,6 @@
     min-height: 68px;
   }
 
-  .navbar-brand {
-    gap: 0.45rem;
-    font-size: 0.9rem;
-  }
-
-  .brand-mark {
-    width: 1.9rem;
-    height: 1.9rem;
-  }
-
   .navbar-links {
     gap: 0.1rem;
   }
@@ -152,8 +119,6 @@
 }
 
 @media (max-width: 390px) {
-  .navbar-brand { gap: 0.35rem; font-size: 0.75rem; }
-  .brand-mark { width: 1.75rem; height: 1.75rem; }
   .navbar-links a { padding: 0.45rem 0.38rem; font-size: 0.7rem; }
   .navbar-links a.login-link { margin-left: 0.05rem; }
   .navbar-links .logout-link { padding: 0.45rem 0.38rem; font-size: 0.7rem; }

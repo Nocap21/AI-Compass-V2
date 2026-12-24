@@ -172,8 +172,10 @@ describe('Home', () => {
 
     const footer = root.querySelector('footer.home-footer');
     expect(footer).not.toBeNull();
-    expect(footer!.querySelector('.footer-brand-mark')?.textContent?.trim()).toBe('✦');
+    expect(footer!.querySelector('.footer-brand app-brand-logo svg.brand-emblem')).not.toBeNull();
     expect(footer!.textContent).toContain('AI Compass');
+    expect(footer!.textContent).not.toContain('V2');
+    expect(footer!.textContent).not.toContain('✦');
     expect(footer!.textContent).toContain('Discover, compare and find the right AI tools for your needs.');
     expect(footer!.textContent).toContain('© 2026 AI Compass. All rights reserved.');
     expect(footer!.textContent).toContain('Made for AI explorers.');

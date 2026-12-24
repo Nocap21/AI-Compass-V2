@@ -4,11 +4,12 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../auth/auth.service';
+import { BrandLogoComponent } from '../../components/brand-logo/brand-logo';
 
 export type ConfirmEmailState = 'verifying' | 'success' | 'invalid-params' | 'rejected' | 'error';
 
 @Component({
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BrandLogoComponent],
   selector: 'app-confirm-email',
   styleUrl: './confirm-email.scss',
   templateUrl: './confirm-email.html',

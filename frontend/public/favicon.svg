@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>
+    .ring { stroke: #243b80; }
+    .north { fill: #0ea5e9; }
+    .south { fill: #6878e8; }
+    .pivot { fill: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .ring { stroke: #e2e8f0; }
+      .north { fill: #38bdf8; }
+      .south { fill: #818cf8; }
+      .pivot { fill: #0f172a; }
+    }
+  </style>
+  <path
+    class="ring"
+    d="M 27.3 14.0 A 11.5 11.5 0 1 1 18.0 4.7"
+    stroke-width="2.6"
+    stroke-linecap="round"
+  />
+  <polygon class="north" points="23.6,8.4 13.7,13.7 18.3,18.3" />
+  <polygon class="south" points="11.2,20.8 13.7,13.7 18.3,18.3" />
+  <circle class="pivot" cx="16" cy="16" r="1.8" />
+</svg>
