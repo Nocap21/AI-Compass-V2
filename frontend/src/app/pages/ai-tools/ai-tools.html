@@ -12,7 +12,7 @@
       <input
         id="tool-search"
         type="search"
-        placeholder="Search by tool name or description"
+        placeholder="Search AI tools..."
         [value]="searchTerm"
         (input)="updateSearch($event)"
       />
@@ -89,7 +89,7 @@
         Tools per page
         <select aria-label="Tools per page" [value]="pageSize" (change)="updatePageSize($event)">
           @for (size of pageSizeOptions; track size) {
-            <option [value]="size">{{ size }}</option>
+            <option [value]="size" [selected]="size === pageSize">{{ size }}</option>
           }
         </select>
       </label>

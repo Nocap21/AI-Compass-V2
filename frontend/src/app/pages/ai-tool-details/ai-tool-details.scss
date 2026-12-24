@@ -31,8 +31,9 @@
 .secondary-link { border-color: var(--color-border); background: #fff; color: #4e5b70; }
 .secondary-link:hover { background: #f6f7fb; color: var(--color-primary); }
 .compare-button { border-color: var(--color-border); background: #fff; color: var(--color-primary-dark); cursor: pointer; }
-.compare-button:hover:not(:disabled) { border-color: #bdc8ef; background: #f7f8ff; }
+.compare-button:hover:not(:disabled):not([aria-pressed="true"]) { border-color: #bdc8ef; background: #f7f8ff; }
 .compare-button[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.compare-button[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--color-primary-dark); background: var(--color-primary-dark); color: #fff; }
 .compare-button:disabled { cursor: not-allowed; opacity: 0.55; }
 .comparison-limit { margin: 0.75rem 0 0; color: var(--color-muted); font-size: 0.88rem; }
 .not-found { padding: clamp(2rem, 6vw, 4rem); border: 1px solid var(--color-border); border-radius: 1.5rem; background: var(--color-surface); box-shadow: var(--shadow-card); text-align: center; }

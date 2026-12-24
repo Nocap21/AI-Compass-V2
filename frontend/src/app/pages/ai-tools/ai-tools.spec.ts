@@ -333,6 +333,26 @@ it('loads and displays API tools with category information and pagination metada
     fixture.detectChanges();
 
     const pageSize = fixture.nativeElement.querySelector('[aria-label="Tools per page"]') as HTMLSelectElement;
+    expect(pageSize.value).toBe('20');
+
+    pageSize.value = '10';
+    pageSize.dispatchEvent(new Event('change'));
+    const sizedTen = expectToolRequest((req) => req.params.get('pageSize') === '10');
+    sizedTen.flush(pageResponse(tools, 1, 101, 11, 10));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.pageSize).toBe(10);
+    expect(pageSize.value).toBe('10');
+
+    pageSize.value = '20';
+    pageSize.dispatchEvent(new Event('change'));
+    const restoredTwenty = expectToolRequest((req) => req.params.get('pageSize') === '20');
+    restoredTwenty.flush(pageResponse(tools, 1, 101, 6, 20));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.pageSize).toBe(20);
+    expect(pageSize.value).toBe('20');
+
     pageSize.value = '100';
     pageSize.dispatchEvent(new Event('change'));
     const resized = expectToolRequest((req) => req.params.get('pageSize') === '100');
