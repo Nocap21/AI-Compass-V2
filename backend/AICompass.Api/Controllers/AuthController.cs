@@ -62,6 +62,7 @@ public sealed class AuthController(
     }
 
     [EnableCors(AllowedOriginsOptions.CorsPolicyName)]
+    [EnableRateLimiting("LoginAttempts")]
     [HttpPost("login")]
     [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -268,7 +269,9 @@ public sealed class AuthController(
         try
         {
             var user = await userManager.FindByIdAsync(rotation.UserId);
-            if (user is null)
+            if (user is null ||
+                !user.EmailConfirmed ||
+                await userManager.IsLockedOutAsync(user))
             {
                 await CompensateFailedRefreshAsync(rotation.UserId, rotation.FamilyId);
                 ClearRefreshTokenCookie();

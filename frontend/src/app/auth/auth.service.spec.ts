@@ -166,6 +166,25 @@ describe('AuthService', () => {
     expect(auth.currentUser()).toBeNull();
   });
 
+  it('clears cached CSRF token when refresh fails so subsequent auth requests fetch a new token', async () => {
+    let firstError: unknown;
+    auth.refreshAccessToken().subscribe({ error: (error: unknown) => { firstError = error; } });
+    requests.expectOne(`${API_BASE_URL}/auth/csrf`).flush({ requestToken: 'stale-csrf-token' });
+    const failedRefresh = requests.expectOne(`${API_BASE_URL}/auth/refresh`);
+    expect(failedRefresh.request.headers.get('X-CSRF-TOKEN')).toBe('stale-csrf-token');
+    failedRefresh.flush({ title: 'Request could not be validated' }, { status: 400, statusText: 'Bad Request' });
+    expect(firstError).toBeInstanceOf(HttpErrorResponse);
+
+    let secondResponse: unknown;
+    auth.refreshAccessToken().subscribe((response) => { secondResponse = response; });
+    requests.expectOne(`${API_BASE_URL}/auth/csrf`).flush({ requestToken: 'fresh-csrf-token' });
+    const retryRefresh = requests.expectOne(`${API_BASE_URL}/auth/refresh`);
+    expect(retryRefresh.request.headers.get('X-CSRF-TOKEN')).toBe('fresh-csrf-token');
+    retryRefresh.flush(loginResponse);
+    expect(secondResponse).toEqual(loginResponse);
+    expect(auth.isAuthenticated()).toBe(true);
+  });
+
   it('does not refresh again when the single retried protected request also returns 401', async () => {
     const login = auth.login({ email: 'user@example.test', password: 'correct-password' });
     requests.expectOne(`${API_BASE_URL}/auth/login`).flush(loginResponse);

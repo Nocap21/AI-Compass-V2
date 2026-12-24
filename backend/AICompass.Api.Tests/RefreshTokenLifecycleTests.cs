@@ -261,6 +261,49 @@ public sealed class RefreshTokenLifecycleTests
         Assert.All(fixture.Store.Tokens, token => Assert.True(token.ConsumedAt is not null || token.RevokedAt is not null));
     }
 
+    [Fact]
+    public async Task RevokeAllForUser_RevokesMultipleActiveFamiliesWithoutAffectingOtherUsersOrConsumedHistory()
+    {
+        var fixture = CreateFixture();
+        var family1 = await fixture.Service.CreateFamilyAsync("user-1");
+        var family2 = await fixture.Service.CreateFamilyAsync("user-1");
+        var otherUserFamily = await fixture.Service.CreateFamilyAsync("user-2");
+        fixture.Clock.Set(Start.AddHours(1));
+        var rotatedFamily1 = await fixture.Service.RotateAsync(family1.RawToken);
+        Assert.Equal(RefreshTokenOperationStatus.Succeeded, rotatedFamily1.Status);
+
+        fixture.Clock.Set(Start.AddHours(2));
+        var revokedCount = await fixture.Service.RevokeAllForUserAsync("user-1", "PasswordReset");
+
+        Assert.Equal(2, revokedCount);
+        var user1Tokens = fixture.Store.Tokens.Where(token => token.UserId == "user-1").ToArray();
+        Assert.Equal(3, user1Tokens.Length);
+        var consumedPredecessor = Assert.Single(user1Tokens, token => token.ConsumedAt is not null);
+        Assert.Null(consumedPredecessor.RevokedAt);
+        Assert.Null(consumedPredecessor.RevocationReason);
+        Assert.All(
+            user1Tokens.Where(token => token.ConsumedAt is null),
+            token =>
+            {
+                Assert.Equal(Start.AddHours(2), token.RevokedAt);
+                Assert.Equal("PasswordReset", token.RevocationReason);
+            });
+
+        Assert.Equal(RefreshTokenOperationStatus.InvalidToken, (await fixture.Service.RotateAsync(rotatedFamily1.RawToken)).Status);
+        Assert.Equal(RefreshTokenOperationStatus.InvalidToken, (await fixture.Service.RotateAsync(family2.RawToken)).Status);
+
+        var otherUserRotation = await fixture.Service.RotateAsync(otherUserFamily.RawToken);
+        Assert.Equal(RefreshTokenOperationStatus.Succeeded, otherUserRotation.Status);
+    }
+
+    [Fact]
+    public async Task RevokeAllForUser_ReturnsZeroWhenUserHasNoActiveTokens()
+    {
+        var fixture = CreateFixture();
+        var revokedCount = await fixture.Service.RevokeAllForUserAsync("user-without-sessions", "PasswordReset");
+        Assert.Equal(0, revokedCount);
+    }
+
     private static Fixture CreateFixture()
     {
         var clock = new MutableTimeProvider(Start);
@@ -457,13 +500,31 @@ public sealed class RefreshTokenLifecycleTests
             Guid familyId,
             DateTimeOffset now,
             string reason,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken) =>
+            RevokeActiveTokensAsync(
+                token => token.UserId == userId && token.FamilyId == familyId,
+                now,
+                reason);
+
+        public Task<int> RevokeAllForUserAsync(
+            string userId,
+            DateTimeOffset now,
+            string reason,
+            CancellationToken cancellationToken) =>
+            RevokeActiveTokensAsync(
+                token => token.UserId == userId,
+                now,
+                reason);
+
+        private Task<int> RevokeActiveTokensAsync(
+            Func<RefreshToken, bool> predicate,
+            DateTimeOffset now,
+            string reason)
         {
             lock (sync)
             {
                 var activeTokens = tokens.Where(token =>
-                    token.UserId == userId &&
-                    token.FamilyId == familyId &&
+                    predicate(token) &&
                     token.ConsumedAt is null &&
                     token.RevokedAt is null).ToArray();
 

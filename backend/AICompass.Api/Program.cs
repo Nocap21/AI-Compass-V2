@@ -33,30 +33,28 @@ builder.Services.AddProblemDetails();
 var registrationPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:RegistrationPermitLimit") ?? 10;
 if (registrationPermitLimit <= 0)
     throw new InvalidOperationException("RateLimiting:RegistrationPermitLimit must be positive.");
+var loginPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:LoginPermitLimit") ?? 15;
+if (loginPermitLimit <= 0)
+    throw new InvalidOperationException("RateLimiting:LoginPermitLimit must be positive.");
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("RegistrationAttempts", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = registrationPermitLimit,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-            AutoReplenishment = true,
-        }));
-    options.AddPolicy("ResendConfirmationAttempts", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = registrationPermitLimit,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-            AutoReplenishment = true,
-        }));
+    AddIpFixedWindowPolicy(options, "RegistrationAttempts", registrationPermitLimit);
+    AddIpFixedWindowPolicy(options, "ResendConfirmationAttempts", registrationPermitLimit);
+    AddIpFixedWindowPolicy(options, "LoginAttempts", loginPermitLimit);
 });
+
+static void AddIpFixedWindowPolicy(RateLimiterOptions options, string policyName, int permitLimit) =>
+    options.AddPolicy(policyName, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitLimit,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            AutoReplenishment = true,
+        }));
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connectionString))
 {
@@ -79,7 +77,11 @@ builder.Services.AddOptions<EmailOutboxOptions>()
                           options.DeliveryTimeout < options.ProcessingLease,
         "Email outbox polling, batch, retry, and lease settings are invalid.")
     .ValidateOnStart();
-builder.Services.AddScoped<IEmailSender, UnconfiguredEmailSender>();
+builder.Services.AddSingleton<IValidateOptions<SmtpOptions>, SmtpOptionsValidator>();
+builder.Services.AddOptions<SmtpOptions>()
+    .Bind(builder.Configuration.GetSection(SmtpOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<EmailOutboxStore>();
 builder.Services.AddScoped<EmailOutboxQueue>();
 builder.Services.AddScoped<IEmailOutboxQueue>(provider => provider.GetRequiredService<EmailOutboxQueue>());
@@ -149,7 +151,9 @@ builder.Services.AddAntiforgery(options =>
     options.HeaderName = "X-CSRF-TOKEN";
     options.Cookie.Name = "AICompass.Antiforgery";
     options.Cookie.HttpOnly = true;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
     options.Cookie.SameSite = SameSiteMode.Strict;
     options.Cookie.Path = "/api/auth";
 });
@@ -175,6 +179,21 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+if (DevBootstrapCli.TryParseCommand(args, out var bootstrapCommand))
+{
+    await using (app)
+    {
+        Environment.ExitCode = await DevBootstrapCli.ExecuteAsync(
+            bootstrapCommand,
+            app.Services,
+            app.Environment.IsDevelopment(),
+            Console.Out,
+            Console.Error);
+    }
+
+    return;
+}
 
 app.UseExceptionHandler();
 

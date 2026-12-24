@@ -58,7 +58,7 @@ public sealed class RecordingEmailSender : IEmailSender
             var remaining = Volatile.Read(ref failuresRemaining);
             if (remaining <= 0) break;
             if (Interlocked.CompareExchange(ref failuresRemaining, remaining - 1, remaining) == remaining)
-                throw new InvalidOperationException("Configured test email delivery failure.");
+                throw new IOException("Configured transient test email delivery failure.");
         }
 
         var concurrent = inFlight.AddOrUpdate(message.To, 1, static (_, count) => count + 1);

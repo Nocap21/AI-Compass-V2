@@ -33,4 +33,10 @@ public interface IRefreshTokenStore
         DateTimeOffset now,
         string reason,
         CancellationToken cancellationToken);
+
+    Task<int> RevokeAllForUserAsync(
+        string userId,
+        DateTimeOffset now,
+        string reason,
+        CancellationToken cancellationToken);
 }

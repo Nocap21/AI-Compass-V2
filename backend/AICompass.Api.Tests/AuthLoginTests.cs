@@ -496,6 +496,59 @@ public sealed class AuthLoginTests
     }
 
     [Fact]
+    public async Task Refresh_LockedOutUserAfterRotationRevokesFamilyAndClearsCookie()
+    {
+        var user = CreateUser();
+        var familyId = Guid.NewGuid();
+        var refreshService = new FakeRefreshTokenService(
+            RefreshTokenOperationResult.Invalid(),
+            RefreshTokenOperationResult.Success("successor-raw", familyId, Now.AddDays(20), user.Id));
+        var controller = CreateController(
+            new FakeCredentialValidator(LoginCredentialValidationResult.InvalidCredentials),
+            new TestUserManager(["User"], user, isLockedOut: true),
+            new FakeAccessTokenIssuer(),
+            refreshService,
+            requestCookie: "presented-refresh-token");
+
+        var action = await controller.Refresh(CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsType<UnauthorizedObjectResult>(action.Result).StatusCode);
+        Assert.Equal(1, refreshService.RevokeCalls);
+        Assert.Equal(user.Id, refreshService.RevokedUserId);
+        Assert.Equal(familyId, refreshService.RevokedFamilyId);
+        var cookie = Assert.Single(controller.Response.Headers["Set-Cookie"]);
+        Assert.DoesNotContain("successor-raw", cookie);
+        Assert.Contains("expires=", cookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Refresh_UnconfirmedUserAfterRotationRevokesFamilyAndClearsCookie()
+    {
+        var user = CreateUser();
+        user.EmailConfirmed = false;
+        var familyId = Guid.NewGuid();
+        var refreshService = new FakeRefreshTokenService(
+            RefreshTokenOperationResult.Invalid(),
+            RefreshTokenOperationResult.Success("successor-raw", familyId, Now.AddDays(20), user.Id));
+        var controller = CreateController(
+            new FakeCredentialValidator(LoginCredentialValidationResult.InvalidCredentials),
+            new TestUserManager(["User"], user),
+            new FakeAccessTokenIssuer(),
+            refreshService,
+            requestCookie: "presented-refresh-token");
+
+        var action = await controller.Refresh(CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsType<UnauthorizedObjectResult>(action.Result).StatusCode);
+        Assert.Equal(1, refreshService.RevokeCalls);
+        Assert.Equal(user.Id, refreshService.RevokedUserId);
+        Assert.Equal(familyId, refreshService.RevokedFamilyId);
+        var cookie = Assert.Single(controller.Response.Headers["Set-Cookie"]);
+        Assert.DoesNotContain("successor-raw", cookie);
+        Assert.Contains("expires=", cookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Refresh_JwtFailureRevokesFamilyAndNeverSetsSuccessorCookie()
     {
         var refreshService = new FakeRefreshTokenService(
@@ -625,6 +678,7 @@ public sealed class AuthLoginTests
         Id = "login-user-1",
         Email = "ada@example.com",
         FullName = "Ada Lovelace",
+        EmailConfirmed = true,
     };
 
     private static LoginRequest ValidRequest() => new() { Email = "ada@example.com", Password = "Valid!Password123" };
@@ -715,6 +769,12 @@ public sealed class AuthLoginTests
             return Task.FromResult(true);
         }
 
+        public Task<int> RevokeAllForUserAsync(
+            string userId,
+            string reason,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
+
         public Task LogoutAsync(string? presentedToken, CancellationToken cancellationToken = default)
         {
             LogoutCalls++;
@@ -724,7 +784,10 @@ public sealed class AuthLoginTests
         }
     }
 
-    private sealed class TestUserManager(IList<string> roles, ApplicationUser? storedUser = null) : UserManager<ApplicationUser>(
+    private sealed class TestUserManager(
+        IList<string> roles,
+        ApplicationUser? storedUser = null,
+        bool isLockedOut = false) : UserManager<ApplicationUser>(
         new UnusedUserStore(),
         Microsoft.Extensions.Options.Options.Create(new IdentityOptions()),
         new PasswordHasher<ApplicationUser>(),
@@ -745,6 +808,9 @@ public sealed class AuthLoginTests
 
         public override Task<ApplicationUser?> FindByIdAsync(string userId) =>
             Task.FromResult(storedUser?.Id == userId ? storedUser : null);
+
+        public override Task<bool> IsLockedOutAsync(ApplicationUser user) =>
+            Task.FromResult(isLockedOut);
     }
 
     private sealed class FakeAntiforgery(bool isValid) : IAntiforgery

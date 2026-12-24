@@ -109,9 +109,7 @@ public sealed class RefreshTokenService(
         string reason,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(reason.Length, 64);
+        ValidateRevocationArguments(userId, reason);
 
         var rowsAffected = await store.RevokeActiveFamilyAsync(
             userId,
@@ -120,6 +118,27 @@ public sealed class RefreshTokenService(
             reason,
             cancellationToken);
         return rowsAffected > 0;
+    }
+
+    public Task<int> RevokeAllForUserAsync(
+        string userId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateRevocationArguments(userId, reason);
+
+        return store.RevokeAllForUserAsync(
+            userId,
+            UtcNow(),
+            reason,
+            cancellationToken);
+    }
+
+    private static void ValidateRevocationArguments(string userId, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(reason.Length, 64);
     }
 
     public async Task LogoutAsync(string? presentedToken, CancellationToken cancellationToken = default)

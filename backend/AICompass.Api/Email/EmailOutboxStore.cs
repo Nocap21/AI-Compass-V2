@@ -106,6 +106,21 @@ public sealed class EmailOutboxStore(AICompassDbContext dbContext)
                 .SetProperty(row => row.ProcessingStartedAt, (DateTimeOffset?)null)
                 .SetProperty(row => row.ClaimId, (Guid?)null), cancellationToken);
 
+    public Task<int> MarkPermanentFailedAsync(
+        Guid id,
+        Guid claimId,
+        DateTimeOffset now,
+        string safeErrorSummary,
+        CancellationToken cancellationToken) =>
+        dbContext.EmailOutboxMessages
+            .Where(row => row.Id == id && row.ClaimId == claimId && row.Status == EmailOutboxStatus.Processing)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.Status, EmailOutboxStatus.Failed)
+                .SetProperty(row => row.CompletedAt, now)
+                .SetProperty(row => row.LastErrorSummary, safeErrorSummary)
+                .SetProperty(row => row.ProcessingStartedAt, (DateTimeOffset?)null)
+                .SetProperty(row => row.ClaimId, (Guid?)null), cancellationToken);
+
     public Task<int> PurgeCompletedAsync(DateTimeOffset now, int batchSize, CancellationToken cancellationToken)
     {
         var completedBefore = now - CompletedMessageRetention;

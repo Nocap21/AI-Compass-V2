@@ -16,8 +16,44 @@ Outbox rows contain a recipient and message type plus a Data Protection protecte
 
 Delivery is at least once. A crash after a provider accepts the message and before the database records success may cause duplicate email delivery. Exactly-once delivery is not claimed. Delivery exceptions are not persisted verbatim; the outbox stores only a bounded exception-type summary and logs a message identifier and attempt count, not message content or token material.
 
-No production email provider is selected or configured. The default sender fails delivery, allowing retries and eventual terminal failure without falsely marking messages sent. A provider adapter and deployment configuration are required before email verification can be used in production. Tests replace the sender with an in-memory recording fake.
+No production email provider is selected or configured by default. `SmtpEmailSender` uses MailKit and supports provider-independent SMTP configuration (`StartTls` on port 587, `ImplicitTls` on port 465, `Auto`, or `None`). When no `Smtp` settings are configured, the API starts normally in development and throws `EmailDeliveryNotConfiguredException` if delivery is attempted. When any `Smtp` setting is provided, `SmtpOptionsValidator` validates `Host`, `FromAddress`, `Port`, `TimeoutMilliseconds`, `SecurityMode`, and `Username`/`Password` consistency at startup.
 
-ASP.NET Core Data Protection protects the outbox payload and Identity confirmation token. Persist and share the Data Protection key ring across restarts and API instances before multi-instance deployment; otherwise pending outbox messages may become undecryptable and confirmation tokens may stop validating. Key-ring storage and access control must be configured by deployment infrastructure.
+### Configuring SMTP Safely (User Secrets / Environment Variables)
 
-The `EmailOutboxMessages` entity requires an EF Core migration before the application or SQL Server integration tests can use the new flow. The schema includes nullable SQL Server `datetimeoffset` `CompletedAt` and a `(Status, CompletedAt)` retention index, in addition to checks that keep status, sent timestamp, completion timestamp, attempt count, and processing claim fields consistent. No migration is included in this change.
+Never commit real SMTP credentials to `appsettings.json` or source control. Use .NET User Secrets in development or environment variables in deployed environments:
+
+```json
+{
+  "Smtp": {
+    "Host": "smtp.example.test",
+    "Port": 587,
+    "SecurityMode": "StartTls",
+    "FromAddress": "no-reply@example.test",
+    "FromDisplayName": "AI Compass",
+    "TimeoutMilliseconds": 15000
+  }
+}
+```
+
+Set credentials via User Secrets:
+
+```powershell
+dotnet user-secrets set "Smtp:Host" "smtp.example.test"
+dotnet user-secrets set "Smtp:Port" "587"
+dotnet user-secrets set "Smtp:SecurityMode" "StartTls"
+dotnet user-secrets set "Smtp:FromAddress" "no-reply@example.test"
+dotnet user-secrets set "Smtp:Username" "<smtp-username>"
+dotnet user-secrets set "Smtp:Password" "<smtp-password>"
+```
+
+Or via environment variables (`Smtp__Host`, `Smtp__Port`, `Smtp__SecurityMode`, `Smtp__FromAddress`, `Smtp__Username`, `Smtp__Password`).
+
+## Data Protection Key Persistence & Multi-Instance Deployment
+
+ASP.NET Core Data Protection encrypts `EmailOutboxMessages.ProtectedPayload` (via `EmailOutboxQueue` using purpose `"AICompass.EmailOutbox.Payload.v1"`) as well as ASP.NET Core Identity email confirmation tokens.
+
+- **Persist across restarts**: If Data Protection keys are ephemeral, restarting the API or background worker generates a new key ring, making previously queued outbox payloads and issued confirmation tokens undecryptable (`CryptographicException`).
+- **Share across instances**: If multiple API or worker instances run behind a load balancer without a shared key ring, an outbox message encrypted by instance A cannot be unprotected by instance B.
+- **Production requirement**: Production deployments must configure a persistent, shared Data Protection key ring (such as shared encrypted storage or a cloud key vault/storage provider) with strict access control and key encryption at rest.
+
+The `EmailOutboxMessages` migration (`20261208203046_AddEmailOutboxMessages`) includes nullable SQL Server `datetimeoffset` `CompletedAt` and a `(Status, CompletedAt)` retention index, in addition to checks that keep status, sent timestamp, completion timestamp, attempt count, and processing claim fields consistent.

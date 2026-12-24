@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using AICompass.Api.Configuration;
 using AICompass.Api.Models;
@@ -26,7 +27,7 @@ public sealed class EmailConfirmationMessageFactory(
             Fragment = $"userId={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}",
         }.Uri.AbsoluteUri;
 
-        var body = new StringBuilder()
+        var textBody = new StringBuilder()
             .AppendLine("Confirm your AI Compass account by opening this link:")
             .AppendLine()
             .Append(link)
@@ -34,6 +35,16 @@ public sealed class EmailConfirmationMessageFactory(
             .AppendLine()
             .AppendLine("If you did not request this account, you can ignore this message.")
             .ToString();
-        return new EmailMessage(user.Email!, "Confirm your AI Compass account", body);
+
+        var encodedLink = WebUtility.HtmlEncode(link);
+        var htmlBody = $"""
+            <p>Confirm your AI Compass account by opening this link:</p>
+            <p><a href="{encodedLink}">Confirm your email address</a></p>
+            <p>If the button does not work, copy and paste this URL into your browser:</p>
+            <p>{encodedLink}</p>
+            <p>If you did not request this account, you can ignore this message.</p>
+            """;
+
+        return new EmailMessage(user.Email!, "Confirm your AI Compass account", textBody, htmlBody);
     }
 }

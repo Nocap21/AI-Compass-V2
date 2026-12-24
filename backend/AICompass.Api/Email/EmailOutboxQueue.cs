@@ -20,7 +20,7 @@ public sealed class EmailOutboxQueue(AICompassDbContext dbContext, IDataProtecti
         if (string.IsNullOrWhiteSpace(message.To) || string.IsNullOrWhiteSpace(messageType))
             throw new ArgumentException("An outbox recipient and message type are required.");
 
-        var serialized = JsonSerializer.Serialize(new ProtectedEmailPayload(message.Subject, message.TextBody));
+        var serialized = JsonSerializer.Serialize(new ProtectedEmailPayload(message.Subject, message.TextBody, message.HtmlBody));
         dbContext.EmailOutboxMessages.Add(new EmailOutboxMessage
         {
             Id = Guid.NewGuid(),
@@ -40,8 +40,8 @@ public sealed class EmailOutboxQueue(AICompassDbContext dbContext, IDataProtecti
         var json = protector.Unprotect(message.ProtectedPayload);
         var payload = JsonSerializer.Deserialize<ProtectedEmailPayload>(json)
             ?? throw new InvalidOperationException("The protected outbox payload is invalid.");
-        return new EmailMessage(message.Recipient, payload.Subject, payload.TextBody);
+        return new EmailMessage(message.Recipient, payload.Subject, payload.TextBody, payload.HtmlBody);
     }
 
-    private sealed record ProtectedEmailPayload(string Subject, string TextBody);
+    private sealed record ProtectedEmailPayload(string Subject, string TextBody, string? HtmlBody = null);
 }

@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Globalization;
+using AICompass.Api.Models;
+using AICompass.Api.Services.RefreshTokens;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AICompass.Api.IntegrationTests;
@@ -229,6 +233,109 @@ public sealed class RefreshTokenIntegrationTests(IntegrationTestCollectionFixtur
             using var idempotent = await clientA.SendAsync(idempotentRequest);
             Assert.Equal(HttpStatusCode.NoContent, idempotent.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task Refresh_LockedOutOrUnconfirmedUserRevokesFamilyClearsCookieAndRejectsReplacement()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        using var clientA = helpers.CreateStatelessHttpsClient();
+        using var clientB = helpers.CreateStatelessHttpsClient();
+        var password = IntegrationTestHelpers.CreateValidPassword();
+
+        var lockedUser = await helpers.CreateUserWithPasswordAsync(password, "User");
+        var lockedSession = await LoginForSessionAsync(helpers, clientA, lockedUser.Email!, password, lockedUser.Id);
+        var csrfA = await IntegrationTestHelpers.AcquireCsrfContextAsync(clientA);
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var target = await users.FindByIdAsync(lockedUser.Id) ?? throw new InvalidOperationException();
+            Assert.True((await users.SetLockoutEndDateAsync(target, DateTimeOffset.UtcNow.AddMinutes(15))).Succeeded);
+        }
+
+        using var lockedRefreshRequest = IntegrationTestHelpers.CreateCookieRequest(
+            HttpMethod.Post, "/api/auth/refresh", csrfA, lockedSession.RefreshCookiePair);
+        using var lockedRefresh = await clientA.SendAsync(lockedRefreshRequest);
+        Assert.Equal(HttpStatusCode.Unauthorized, lockedRefresh.StatusCode);
+        AssertRefreshCookieWasDeleted(lockedRefresh);
+
+        var lockedSnapshots = await helpers.GetRefreshTokenSnapshotsAsync(lockedUser.Id);
+        var lockedFamily = lockedSnapshots.Where(token => token.FamilyId == lockedSession.FamilyId).ToArray();
+        Assert.Equal(2, lockedFamily.Length);
+        Assert.DoesNotContain(lockedFamily, token => token.ConsumedAt is null && token.RevokedAt is null);
+        Assert.Contains(lockedFamily, token => token.RevocationReason == "RefreshPostRotationFailed");
+
+        var unconfirmedUser = await helpers.CreateUserWithPasswordAsync(password, "User");
+        var unconfirmedSession = await LoginForSessionAsync(helpers, clientB, unconfirmedUser.Email!, password, unconfirmedUser.Id);
+        var csrfB = await IntegrationTestHelpers.AcquireCsrfContextAsync(clientB);
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var target = await users.FindByIdAsync(unconfirmedUser.Id) ?? throw new InvalidOperationException();
+            target.EmailConfirmed = false;
+            Assert.True((await users.UpdateAsync(target)).Succeeded);
+        }
+
+        using var unconfirmedRefreshRequest = IntegrationTestHelpers.CreateCookieRequest(
+            HttpMethod.Post, "/api/auth/refresh", csrfB, unconfirmedSession.RefreshCookiePair);
+        using var unconfirmedRefresh = await clientB.SendAsync(unconfirmedRefreshRequest);
+        Assert.Equal(HttpStatusCode.Unauthorized, unconfirmedRefresh.StatusCode);
+        AssertRefreshCookieWasDeleted(unconfirmedRefresh);
+
+        var unconfirmedSnapshots = await helpers.GetRefreshTokenSnapshotsAsync(unconfirmedUser.Id);
+        var unconfirmedFamily = unconfirmedSnapshots.Where(token => token.FamilyId == unconfirmedSession.FamilyId).ToArray();
+        Assert.Equal(2, unconfirmedFamily.Length);
+        Assert.DoesNotContain(unconfirmedFamily, token => token.ConsumedAt is null && token.RevokedAt is null);
+        Assert.Contains(unconfirmedFamily, token => token.RevocationReason == "RefreshPostRotationFailed");
+    }
+
+    [Fact]
+    public async Task RevokeAllForUser_RevokesMultipleActiveFamiliesInSqlServerWithoutAffectingOtherUsers()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        using var clientA1 = helpers.CreateStatelessHttpsClient();
+        using var clientA2 = helpers.CreateStatelessHttpsClient();
+        using var clientB = helpers.CreateStatelessHttpsClient();
+        var password = IntegrationTestHelpers.CreateValidPassword();
+        var targetUser = await helpers.CreateUserWithPasswordAsync(password, "User");
+        var otherUser = await helpers.CreateUserWithPasswordAsync(password, "User");
+
+        var targetSession1 = await LoginForSessionAsync(helpers, clientA1, targetUser.Email!, password, targetUser.Id);
+        var targetSession2 = await LoginForSessionAsync(helpers, clientA2, targetUser.Email!, password, targetUser.Id);
+        var otherSession = await LoginForSessionAsync(helpers, clientB, otherUser.Email!, password, otherUser.Id);
+        var csrfA1 = await IntegrationTestHelpers.AcquireCsrfContextAsync(clientA1);
+        var csrfA2 = await IntegrationTestHelpers.AcquireCsrfContextAsync(clientA2);
+        var csrfB = await IntegrationTestHelpers.AcquireCsrfContextAsync(clientB);
+
+        int revokedCount;
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var refreshTokens = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
+            revokedCount = await refreshTokens.RevokeAllForUserAsync(targetUser.Id, "PasswordReset");
+        }
+
+        Assert.Equal(2, revokedCount);
+        var targetSnapshots = await helpers.GetRefreshTokenSnapshotsAsync(targetUser.Id);
+        Assert.All(targetSnapshots, token =>
+        {
+            Assert.NotNull(token.RevokedAt);
+            Assert.Equal("PasswordReset", token.RevocationReason);
+        });
+
+        using var refresh1Request = IntegrationTestHelpers.CreateCookieRequest(
+            HttpMethod.Post, "/api/auth/refresh", csrfA1, targetSession1.RefreshCookiePair);
+        using var refresh1 = await clientA1.SendAsync(refresh1Request);
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh1.StatusCode);
+
+        using var refresh2Request = IntegrationTestHelpers.CreateCookieRequest(
+            HttpMethod.Post, "/api/auth/refresh", csrfA2, targetSession2.RefreshCookiePair);
+        using var refresh2 = await clientA2.SendAsync(refresh2Request);
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh2.StatusCode);
+
+        using var otherRequest = IntegrationTestHelpers.CreateCookieRequest(
+            HttpMethod.Post, "/api/auth/refresh", csrfB, otherSession.RefreshCookiePair);
+        using var otherResponse = await clientB.SendAsync(otherRequest);
+        Assert.Equal(HttpStatusCode.OK, otherResponse.StatusCode);
     }
 
     private static async Task<SessionWithFamily> LoginForSessionAsync(

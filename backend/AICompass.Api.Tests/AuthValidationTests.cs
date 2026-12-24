@@ -157,6 +157,23 @@ public sealed class AuthValidationTests
         Assert.Equal("ResendConfirmationAttempts", rateLimit.PolicyName);
     }
 
+    [Fact]
+    public void Login_HasCorsAndRateLimitingAttributes()
+    {
+        var method = typeof(AuthController).GetMethod(nameof(AuthController.Login))!;
+        var cors = method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Cors.EnableCorsAttribute), inherit: true)
+            .Cast<Microsoft.AspNetCore.Cors.EnableCorsAttribute>()
+            .SingleOrDefault();
+        var rateLimit = method.GetCustomAttributes(typeof(Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute), inherit: true)
+            .Cast<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()
+            .SingleOrDefault();
+
+        Assert.NotNull(cors);
+        Assert.Equal(AICompass.Api.Configuration.AllowedOriginsOptions.CorsPolicyName, cors.PolicyName);
+        Assert.NotNull(rateLimit);
+        Assert.Equal("LoginAttempts", rateLimit.PolicyName);
+    }
+
     private static AuthController CreateController(
         FakeUserManager userManager,
         FakeRegistrationService? registrationService = null,

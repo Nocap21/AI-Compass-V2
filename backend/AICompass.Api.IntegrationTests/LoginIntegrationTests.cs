@@ -77,15 +77,51 @@ public sealed class LoginIntegrationTests(IntegrationTestCollectionFixture fixtu
         Assert.Equal(refreshTokenCountAfterSuccess, (await helpers.GetRefreshTokenSnapshotsAsync(user.Id)).Count);
     }
 
-    private static Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password)
+    [Fact]
+    public async Task Login_RateLimitsPerRemoteIpAndIgnoresUntrustedForwardedForHeaders()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        helpers.SkipIfDatabaseFixtureDisabled();
+
+        using var rateLimitedFactory = new IntegrationTestApplicationFactory(
+            fixture.Database,
+            new Dictionary<string, string?> { ["RateLimiting:LoginPermitLimit"] = "2" });
+        rateLimitedFactory.StartHostWithIsolatedConfiguration();
+        using var client = new HttpClient(rateLimitedFactory.Server.CreateHandler(), disposeHandler: true)
+        {
+            BaseAddress = new Uri("https://localhost"),
+        };
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var request = CreateLoginRequest(
+                $"rate-limit-{attempt}@integration.test",
+                IntegrationTestHelpers.CreateValidPassword());
+            request.Headers.Add("X-Forwarded-For", $"203.0.113.{attempt + 1}");
+            using var allowed = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Unauthorized, allowed.StatusCode);
+        }
+
+        using var throttledRequest = CreateLoginRequest(
+            "rate-limit-3@integration.test",
+            IntegrationTestHelpers.CreateValidPassword());
+        throttledRequest.Headers.Add("X-Forwarded-For", "198.51.100.77");
+        using var throttled = await client.SendAsync(throttledRequest);
+        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
+    }
+
+    private static HttpRequestMessage CreateLoginRequest(string email, string password)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
             Content = JsonContent.Create(new { Email = email, Password = password }),
         };
         request.Headers.Add("Origin", IntegrationTestApplicationFactory.AllowedOrigin);
-        return client.SendAsync(request);
+        return request;
     }
+
+    private static Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password) =>
+        client.SendAsync(CreateLoginRequest(email, password));
 
     private sealed record ProblemBody(string? Title, string? Detail);
 }

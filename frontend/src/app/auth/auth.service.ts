@@ -100,6 +100,7 @@ export class AuthService {
       tap((response) => this.acceptLoginResponse(response)),
       catchError((error: unknown) => {
         this.clearSession();
+        this.csrfToken = null;
         return throwError(() => error);
       }),
       finalize(() => { this.refreshRequest = undefined; }),

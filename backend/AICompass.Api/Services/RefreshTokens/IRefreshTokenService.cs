@@ -13,4 +13,9 @@ public interface IRefreshTokenService
         Guid familyId,
         string reason,
         CancellationToken cancellationToken = default);
+
+    Task<int> RevokeAllForUserAsync(
+        string userId,
+        string reason,
+        CancellationToken cancellationToken = default);
 }

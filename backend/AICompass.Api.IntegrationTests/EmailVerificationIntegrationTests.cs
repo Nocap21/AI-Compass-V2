@@ -484,6 +484,177 @@ public sealed class EmailVerificationIntegrationTests(IntegrationTestCollectionF
         _ = confirmedUser;
     }
 
+    [Fact]
+    public async Task Outbox_ProcessesMultipleMessagesConcurrentlyWithoutDbContextConflicts()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        var recipients = Enumerable.Range(0, 5).Select(_ => NewEmail()).ToArray();
+        var futureAt = DateTimeOffset.UtcNow.AddMinutes(5);
+
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var queue = scope.ServiceProvider.GetRequiredService<EmailOutboxQueue>();
+            foreach (var recipient in recipients)
+            {
+                await queue.EnqueueAsync(
+                    new EmailMessage(recipient, "Batch Test", "Plain text", "<p>Html</p>"),
+                    "BatchConcurrencyTest",
+                    futureAt,
+                    CancellationToken.None);
+            }
+        }
+
+        fixture.Factory.EmailSender.DeliveryDelay = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            using var scope = fixture.Factory.Services.CreateScope();
+            var sp = scope.ServiceProvider;
+            var processor = new EmailOutboxProcessor(
+                sp.GetRequiredService<EmailOutboxStore>(),
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                sp.GetRequiredService<EmailOutboxQueue>(),
+                sp.GetRequiredService<IEmailSender>(),
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOutboxOptions>>(),
+                new FixedTimeProvider(futureAt.AddMinutes(1)),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<EmailOutboxProcessor>>());
+
+            var claimed = await processor.ProcessBatchAsync(CancellationToken.None);
+            Assert.True(claimed >= 5);
+
+            foreach (var recipient in recipients)
+            {
+                var snapshot = Assert.Single(await helpers.GetEmailOutboxSnapshotsAsync(recipient));
+                Assert.Equal(EmailOutboxStatus.Sent, snapshot.Status);
+                Assert.Equal(1, fixture.Factory.EmailSender.GetSentCount(recipient));
+            }
+        }
+        finally
+        {
+            fixture.Factory.EmailSender.DeliveryDelay = TimeSpan.Zero;
+        }
+    }
+
+    [Fact]
+    public async Task Outbox_StaleClaimIdCannotOverwriteNewerClaim()
+    {
+        var recipient = NewEmail();
+        var id = Guid.NewGuid();
+        var staleClaimId = Guid.NewGuid();
+        var currentClaimId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AICompass.Api.Data.AICompassDbContext>();
+            db.EmailOutboxMessages.Add(new EmailOutboxMessage
+            {
+                Id = id,
+                Recipient = recipient,
+                MessageType = "ClaimTest",
+                ProtectedPayload = "protected-payload",
+                Status = EmailOutboxStatus.Processing,
+                AttemptCount = 2,
+                CreatedAt = now.AddMinutes(-10),
+                NextAttemptAt = now.AddMinutes(-10),
+                ProcessingStartedAt = now,
+                ClaimId = currentClaimId,
+            });
+            await db.SaveChangesAsync();
+
+            var store = scope.ServiceProvider.GetRequiredService<EmailOutboxStore>();
+            Assert.Equal(0, await store.MarkSentAsync(id, staleClaimId, now, CancellationToken.None));
+            Assert.Equal(0, await store.MarkFailedOrRetryAsync(
+                new ClaimedEmailOutboxMessage(id, recipient, "ClaimTest", "protected-payload", 2, staleClaimId),
+                3, now, TimeSpan.FromSeconds(10), "stale", CancellationToken.None));
+            Assert.Equal(0, await store.MarkPermanentFailedAsync(id, staleClaimId, now, "stale", CancellationToken.None));
+
+            var row = await db.EmailOutboxMessages.AsNoTracking().SingleAsync(m => m.Id == id);
+            Assert.Equal(EmailOutboxStatus.Processing, row.Status);
+            Assert.Equal(currentClaimId, row.ClaimId);
+        }
+    }
+
+    [Fact]
+    public async Task Outbox_PermanentFailureMarksFailedImmediatelyWithoutRetrying()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        var recipient = NewEmail();
+        var futureAt = DateTimeOffset.UtcNow.AddMinutes(5);
+
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var queue = scope.ServiceProvider.GetRequiredService<EmailOutboxQueue>();
+            await queue.EnqueueAsync(
+                new EmailMessage(recipient, "Permanent Fail", "Plain text"),
+                "PermanentFailTest",
+                futureAt,
+                CancellationToken.None);
+        }
+
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var sp = scope.ServiceProvider;
+            var processor = new EmailOutboxProcessor(
+                sp.GetRequiredService<EmailOutboxStore>(),
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                sp.GetRequiredService<EmailOutboxQueue>(),
+                new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new SmtpOptions())),
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOutboxOptions>>(),
+                new FixedTimeProvider(futureAt.AddMinutes(1)),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<EmailOutboxProcessor>>());
+
+            await processor.ProcessBatchAsync(CancellationToken.None);
+        }
+
+        var snapshot = Assert.Single(await helpers.GetEmailOutboxSnapshotsAsync(recipient));
+        Assert.Equal(EmailOutboxStatus.Failed, snapshot.Status);
+        Assert.Equal(1, snapshot.AttemptCount);
+        Assert.NotNull(snapshot.CompletedAt);
+
+        using var verifyScope = fixture.Factory.Services.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<AICompass.Api.Data.AICompassDbContext>();
+        var row = await db.EmailOutboxMessages.AsNoTracking().SingleAsync(m => m.Id == snapshot.Id);
+        Assert.Contains("EmailDeliveryNotConfiguredException", row.LastErrorSummary);
+    }
+
+    [Fact]
+    public async Task Outbox_UnexpectedInvalidOperationExceptionIsNotSwallowedAsRetryableSmtpFailure()
+    {
+        var helpers = new IntegrationTestHelpers(fixture);
+        var recipient = NewEmail();
+        var futureAt = DateTimeOffset.UtcNow.AddMinutes(5);
+
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var queue = scope.ServiceProvider.GetRequiredService<EmailOutboxQueue>();
+            await queue.EnqueueAsync(
+                new EmailMessage(recipient, "Unexpected Error", "Plain text"),
+                "UnexpectedErrorTest",
+                futureAt,
+                CancellationToken.None);
+        }
+
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var sp = scope.ServiceProvider;
+            var processor = new EmailOutboxProcessor(
+                sp.GetRequiredService<EmailOutboxStore>(),
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                sp.GetRequiredService<EmailOutboxQueue>(),
+                new ThrowingEmailSender(new InvalidOperationException("Unexpected application state.")),
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOutboxOptions>>(),
+                new FixedTimeProvider(futureAt.AddMinutes(1)),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<EmailOutboxProcessor>>());
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                processor.ProcessBatchAsync(CancellationToken.None));
+        }
+
+        var snapshot = Assert.Single(await helpers.GetEmailOutboxSnapshotsAsync(recipient));
+        Assert.Equal(EmailOutboxStatus.Processing, snapshot.Status);
+        Assert.Equal(1, snapshot.AttemptCount);
+    }
+
     private static readonly string RegistrationPassword = IntegrationTestHelpers.CreateValidPassword();
     private const string GenericRegistrationMessage = "If the address can receive email, confirmation instructions will be sent.";
     private const string GenericRegistrationJson = "{\"message\":\"If the address can receive email, confirmation instructions will be sent.\"}";
@@ -551,4 +722,15 @@ public sealed class EmailVerificationIntegrationTests(IntegrationTestCollectionF
     private sealed record RegistrationBody(string Message);
     private sealed record ConfirmationRequest(string UserId, string Token);
     private sealed record LoginBody(string AccessToken);
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+
+    private sealed class ThrowingEmailSender(Exception exception) : IEmailSender
+    {
+        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken) =>
+            Task.FromException(exception);
+    }
 }

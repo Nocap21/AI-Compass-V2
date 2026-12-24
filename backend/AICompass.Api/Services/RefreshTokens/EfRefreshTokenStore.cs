@@ -105,9 +105,33 @@ public sealed class EfRefreshTokenStore(AICompassDbContext dbContext) : IRefresh
         }
     }
 
-    public async Task<int> RevokeActiveFamilyAsync(
+    public Task<int> RevokeActiveFamilyAsync(
         string userId,
         Guid familyId,
+        DateTimeOffset now,
+        string reason,
+        CancellationToken cancellationToken) =>
+        RevokeActiveTokensAsync(
+            dbContext.RefreshTokens.Where(token =>
+                token.UserId == userId &&
+                token.FamilyId == familyId),
+            now,
+            reason,
+            cancellationToken);
+
+    public Task<int> RevokeAllForUserAsync(
+        string userId,
+        DateTimeOffset now,
+        string reason,
+        CancellationToken cancellationToken) =>
+        RevokeActiveTokensAsync(
+            dbContext.RefreshTokens.Where(token => token.UserId == userId),
+            now,
+            reason,
+            cancellationToken);
+
+    private async Task<int> RevokeActiveTokensAsync(
+        IQueryable<RefreshToken> scope,
         DateTimeOffset now,
         string reason,
         CancellationToken cancellationToken)
@@ -115,10 +139,8 @@ public sealed class EfRefreshTokenStore(AICompassDbContext dbContext) : IRefresh
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {
-            var rowsAffected = await dbContext.RefreshTokens
+            var rowsAffected = await scope
                 .Where(token =>
-                    token.UserId == userId &&
-                    token.FamilyId == familyId &&
                     token.ConsumedAt == null &&
                     token.RevokedAt == null)
                 .ExecuteUpdateAsync(setters => setters

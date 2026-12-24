@@ -31,12 +31,22 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
     private readonly Action<WebApplicationBuilder> startupConfigurator;
     private bool startupConfigurationApplied;
 
-    public IntegrationTestApplicationFactory(SqlServerIntegrationFixture database)
+    public IntegrationTestApplicationFactory(
+        SqlServerIntegrationFixture database,
+        IReadOnlyDictionary<string, string?>? settingOverrides = null)
     {
         this.database = database ?? throw new ArgumentNullException(nameof(database));
         SqlServerIntegrationFixture.ValidateOwnedDatabase(database.ConnectionString, database.DatabaseName,
             database.Endpoint ?? throw new InvalidOperationException("The fixture endpoint was not validated."));
-        testSettings = CreateTestSettings(database.ConnectionString, signingKey);
+        var settings = new Dictionary<string, string?>(CreateTestSettings(database.ConnectionString, signingKey), StringComparer.OrdinalIgnoreCase);
+        if (settingOverrides is not null)
+        {
+            foreach (var entry in settingOverrides)
+            {
+                settings[entry.Key] = entry.Value;
+            }
+        }
+        testSettings = settings;
         startupConfigurator = builder =>
         {
             ApplyTestConfiguration(builder.Configuration, testSettings);
@@ -113,6 +123,7 @@ public sealed class IntegrationTestApplicationFactory : WebApplicationFactory<Pr
             ["AllowedOrigins:Origins:0"] = AllowedOrigin,
             ["RefreshTokenCookie:SecureInDevelopment"] = "true",
             ["RateLimiting:RegistrationPermitLimit"] = "1000",
+            ["RateLimiting:LoginPermitLimit"] = "1000",
         };
 
     internal static void ApplyTestConfiguration(
