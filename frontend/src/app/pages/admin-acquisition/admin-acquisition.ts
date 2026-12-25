@@ -11,6 +11,7 @@ import type {
   AdminAcquisitionSourceRequest,
 } from '../../models/admin-acquisition';
 import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
+import { extractAdminApiError } from '../../services/admin-error';
 
 @Component({
   selector: 'app-admin-acquisition',
@@ -81,8 +82,8 @@ export class AdminAcquisition {
         this.sources.set(sources);
         this.sourcesLoading.set(false);
       },
-      error: () => {
-        this.sourcesError.set('Acquisition sources could not be loaded.');
+      error: (err: unknown) => {
+        this.sourcesError.set(extractAdminApiError(err, 'Acquisition sources could not be loaded.'));
         this.sourcesLoading.set(false);
       },
     });
@@ -139,6 +140,7 @@ export class AdminAcquisition {
 
     const raw = this.sourceForm.getRawValue();
     if (raw.isScheduled && (!raw.scheduleIntervalMinutes || raw.scheduleIntervalMinutes <= 0)) {
+      this.sourceForm.controls.scheduleIntervalMinutes.markAsTouched();
       this.sourceFormError.set('A positive schedule interval in minutes is required when scheduling is enabled.');
       return;
     }
@@ -146,12 +148,14 @@ export class AdminAcquisition {
     const configText = raw.configurationJson?.trim() || null;
     if (raw.sourceType === 'GitHubDataset') {
       if (!configText) {
+        this.sourceForm.controls.configurationJson.markAsTouched();
         this.sourceFormError.set('Configuration JSON is required for GitHubDataset sources.');
         return;
       }
       try {
         JSON.parse(configText);
       } catch {
+        this.sourceForm.controls.configurationJson.markAsTouched();
         this.sourceFormError.set('Configuration JSON must be valid JSON.');
         return;
       }
@@ -179,11 +183,28 @@ export class AdminAcquisition {
         this.notice.set(id === null ? 'Acquisition source created.' : 'Acquisition source updated.');
         this.loadSources();
       },
-      error: (err: { error?: { detail?: string; title?: string } }) => {
+      error: (err: unknown) => {
         this.savingSource.set(false);
-        this.sourceFormError.set(err.error?.detail ?? err.error?.title ?? 'Source could not be saved.');
+        this.sourceFormError.set(extractAdminApiError(err, 'Source could not be saved.'));
       },
     });
+  }
+
+  hasInvalidConfigurationJson(): boolean {
+    const raw = this.sourceForm.getRawValue();
+    if (raw.sourceType !== 'GitHubDataset') {
+      return false;
+    }
+    const configText = raw.configurationJson?.trim();
+    if (!configText) {
+      return false;
+    }
+    try {
+      JSON.parse(configText);
+      return false;
+    } catch {
+      return true;
+    }
   }
 
   runSource(source: AdminAcquisitionSource): void {
@@ -197,9 +218,9 @@ export class AdminAcquisition {
         this.notice.set(`Acquisition job queued for "${source.name}" (${job.id}).`);
         this.loadJobs();
       },
-      error: (err: { error?: { detail?: string; title?: string } }) => {
+      error: (err: unknown) => {
         this.runningSourceId.set(null);
-        this.sourcesError.set(err.error?.detail ?? err.error?.title ?? 'Could not start acquisition run.');
+        this.sourcesError.set(extractAdminApiError(err, 'Could not start acquisition run.'));
       },
     });
   }
@@ -234,9 +255,9 @@ export class AdminAcquisition {
         this.jobPage.set(1);
         this.loadJobs();
       },
-      error: (err: { error?: { detail?: string; title?: string } }) => {
+      error: (err: unknown) => {
         this.bulkSubmitting.set(false);
-        this.bulkError.set(err.error?.detail ?? err.error?.title ?? 'Bulk URLs could not be submitted.');
+        this.bulkError.set(extractAdminApiError(err, 'Bulk URLs could not be submitted.'));
       },
     });
   }
@@ -259,8 +280,8 @@ export class AdminAcquisition {
           this.jobTotalPages.set(result.totalPages);
           this.jobsLoading.set(false);
         },
-        error: () => {
-          this.jobsError.set('Acquisition jobs could not be loaded.');
+        error: (err: unknown) => {
+          this.jobsError.set(extractAdminApiError(err, 'Acquisition jobs could not be loaded.'));
           this.jobsLoading.set(false);
         },
       });
@@ -294,8 +315,8 @@ export class AdminAcquisition {
         this.selectedJobDetail.set(detail);
         this.jobDetailLoading.set(false);
       },
-      error: () => {
-        this.jobDetailError.set('Job details could not be loaded.');
+      error: (err: unknown) => {
+        this.jobDetailError.set(extractAdminApiError(err, 'Job details could not be loaded.'));
         this.jobDetailLoading.set(false);
       },
     });
@@ -328,9 +349,9 @@ export class AdminAcquisition {
           this.viewJob(updated);
         }
       },
-      error: (err: { error?: { detail?: string; title?: string } }) => {
+      error: (err: unknown) => {
         this.cancellingJobId.set(null);
-        this.jobsError.set(err.error?.detail ?? err.error?.title ?? 'Job could not be cancelled.');
+        this.jobsError.set(extractAdminApiError(err, 'Job could not be cancelled.'));
       },
     });
   }

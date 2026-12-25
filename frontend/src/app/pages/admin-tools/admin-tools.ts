@@ -5,6 +5,7 @@ import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
 import { CategoryService } from '../../services/category.service';
 import { AdminAiToolService } from '../../services/admin-ai-tool.service';
+import { extractAdminApiError } from '../../services/admin-error';
 import type { AdminAcquisitionSource } from '../../models/admin-acquisition';
 import type { Category } from '../../models/category';
 import type { AdminAiTool, AdminAiToolRequest, AdminToolQuery } from '../../models/admin-ai-tool';
@@ -86,7 +87,7 @@ export class AdminTools {
         this.totalPages.set(result.totalPages);
         this.loading.set(false);
       },
-      error: () => { this.error.set('AI tools could not be loaded.'); this.loading.set(false); },
+      error: (err: unknown) => { this.error.set(extractAdminApiError(err, 'AI tools could not be loaded.')); this.loading.set(false); },
     });
   }
 
@@ -170,9 +171,9 @@ export class AdminTools {
         this.editingId.set(null);
         this.load();
       },
-      error: (response: { error?: { detail?: string; title?: string } }) => {
+      error: (response: unknown) => {
         this.saving.set(false);
-        this.error.set(response.error?.detail ?? response.error?.title ?? 'Changes could not be saved. Check the fields and try again.');
+        this.error.set(extractAdminApiError(response, 'Changes could not be saved. Check the fields and try again.'));
       },
     });
   }

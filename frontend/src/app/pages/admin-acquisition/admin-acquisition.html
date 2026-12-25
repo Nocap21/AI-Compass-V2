@@ -59,6 +59,11 @@
           <label>
             Schedule interval (minutes)
             <input type="number" formControlName="scheduleIntervalMinutes" min="1" max="525600">
+            @if (sourceForm.controls.scheduleIntervalMinutes.touched && sourceForm.controls.scheduleIntervalMinutes.invalid) {
+              <small>Schedule interval must be between 1 and 525,600 minutes.</small>
+            } @else if ((sourceForm.controls.scheduleIntervalMinutes.touched || sourceForm.controls.isScheduled.touched) && sourceForm.controls.isScheduled.value && (!sourceForm.controls.scheduleIntervalMinutes.value || sourceForm.controls.scheduleIntervalMinutes.value <= 0)) {
+              <small>Schedule interval is required when scheduling is enabled.</small>
+            }
           </label>
           <label>
             Adapter key (optional)
@@ -67,6 +72,13 @@
           <label class="full-row">
             Configuration JSON (required for GitHubDataset)
             <textarea formControlName="configurationJson" rows="3"></textarea>
+            @if (sourceForm.controls.sourceType.value === 'GitHubDataset' && (sourceForm.controls.configurationJson.touched || sourceForm.controls.sourceType.touched)) {
+              @if (!sourceForm.controls.configurationJson.value?.trim()) {
+                <small>Configuration JSON is required for GitHubDataset sources.</small>
+              } @else if (hasInvalidConfigurationJson()) {
+                <small>Configuration JSON must be valid JSON.</small>
+              }
+            }
           </label>
           <div class="form-actions full-row">
             <button type="submit" [disabled]="savingSource()">{{ savingSource() ? 'Saving…' : (editingSourceId() === null ? 'Create source' : 'Save source') }}</button>

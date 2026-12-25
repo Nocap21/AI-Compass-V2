@@ -103,15 +103,25 @@ public sealed class AdminAcquisitionController(
         }
 
         var now = timeProvider.GetUtcNow();
+        var wasActive = source.IsActive;
+        var wasScheduled = source.IsScheduled;
+        var previousInterval = source.ScheduleIntervalMinutes;
+
         source.Name = request.Name.Trim();
         source.SourceType = request.SourceType;
         source.BaseUrl = normalizedBaseUrl;
         source.IsActive = request.IsActive;
         source.IsScheduled = request.IsScheduled;
         source.ScheduleIntervalMinutes = request.ScheduleIntervalMinutes;
-        source.NextRunAt = request.IsScheduled && request.ScheduleIntervalMinutes.HasValue
-            ? (source.NextRunAt ?? now)
-            : null;
+        if (!request.IsActive || !request.IsScheduled || !request.ScheduleIntervalMinutes.HasValue)
+        {
+            source.NextRunAt = null;
+        }
+        else if (!wasActive || !wasScheduled || previousInterval != request.ScheduleIntervalMinutes)
+        {
+            source.NextRunAt = now.AddMinutes(request.ScheduleIntervalMinutes.Value);
+        }
+
         source.AdapterKey = string.IsNullOrWhiteSpace(request.AdapterKey) ? null : request.AdapterKey.Trim();
         source.ConfigurationJson = string.IsNullOrWhiteSpace(request.ConfigurationJson) ? null : request.ConfigurationJson.Trim();
 

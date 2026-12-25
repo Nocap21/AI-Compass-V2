@@ -13,6 +13,7 @@ import type {
 import type { Category } from '../../models/category';
 import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
 import { AdminAiToolService } from '../../services/admin-ai-tool.service';
+import { extractAdminApiError } from '../../services/admin-error';
 import { CategoryService } from '../../services/category.service';
 
 type ReviewQueue = 'verification' | 'approval';
@@ -108,8 +109,8 @@ export class AdminReview {
         this.totalPages.set(result.totalPages);
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set('The review queue could not be loaded.');
+      error: (err: unknown) => {
+        this.error.set(extractAdminApiError(err, 'The review queue could not be loaded.'));
         this.loading.set(false);
       },
     });
@@ -155,8 +156,8 @@ export class AdminReview {
         this.selectedDetail.set(detail);
         this.detailLoading.set(false);
       },
-      error: () => {
-        this.detailError.set('Candidate details could not be loaded.');
+      error: (err: unknown) => {
+        this.detailError.set(extractAdminApiError(err, 'Candidate details could not be loaded.'));
         this.detailLoading.set(false);
       },
     });
@@ -214,9 +215,9 @@ export class AdminReview {
         this.inspectTool(current.id);
         this.load();
       },
-      error: (response: { error?: { detail?: string; title?: string } }) => {
+      error: (response: unknown) => {
         this.savingEdit.set(false);
-        this.editError.set(response.error?.detail ?? response.error?.title ?? 'Metadata could not be saved.');
+        this.editError.set(extractAdminApiError(response, 'Metadata could not be saved.'));
       },
     });
   }
@@ -235,9 +236,9 @@ export class AdminReview {
         }
         this.load();
       },
-      error: (response: { error?: { detail?: string; title?: string } }) => {
+      error: (response: unknown) => {
         this.busyToolId.set(null);
-        this.error.set(response.error?.detail ?? response.error?.title ?? 'The review action could not be completed.');
+        this.error.set(extractAdminApiError(response, 'The review action could not be completed.'));
       },
     });
   }

@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminCategoryService } from '../../services/admin-category.service';
+import { extractAdminApiError } from '../../services/admin-error';
 import type { AdminCategory, AdminCategoryRequest } from '../../models/admin-category';
 
 @Component({
@@ -33,7 +34,7 @@ export class AdminCategories {
     this.error.set(null);
     this.api.list(this.search()).subscribe({
       next: (categories) => { this.categories.set(categories); this.loading.set(false); },
-      error: () => { this.error.set('Categories could not be loaded.'); this.loading.set(false); },
+      error: (err: unknown) => { this.error.set(extractAdminApiError(err, 'Categories could not be loaded.')); this.loading.set(false); },
     });
   }
 
@@ -56,7 +57,7 @@ export class AdminCategories {
     this.form.disable();
     this.api.get(category.id).subscribe({
       next: (value) => { this.form.patchValue({ name: value.name, description: value.description ?? '' }); this.form.enable(); },
-      error: () => { this.error.set('This category could not be loaded for editing.'); this.form.enable(); },
+      error: (err: unknown) => { this.error.set(extractAdminApiError(err, 'This category could not be loaded for editing.')); this.form.enable(); },
     });
   }
 
@@ -83,9 +84,9 @@ export class AdminCategories {
         this.notice.set(id === null ? 'Category created.' : 'Category updated. Existing tool links were preserved.');
         this.load();
       },
-      error: (response: { error?: { detail?: string; title?: string } }) => {
+      error: (response: unknown) => {
         this.saving.set(false);
-        this.error.set(response.error?.detail ?? response.error?.title ?? 'Category could not be saved.');
+        this.error.set(extractAdminApiError(response, 'Category could not be saved.'));
       },
     });
   }

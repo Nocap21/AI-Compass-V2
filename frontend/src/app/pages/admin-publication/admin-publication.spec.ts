@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -89,7 +90,7 @@ describe('AdminPublication', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('No tools are ready to publish');
 
-    api.publish.mockReturnValue(throwError(() => ({ error: { detail: 'Denied' } })));
+    api.publish.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Denied' } })));
     fixture.componentInstance.requestPublish(ready);
     fixture.componentInstance.confirmAction();
     expect(fixture.componentInstance.actionError()).toBe('Denied');

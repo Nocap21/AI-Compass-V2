@@ -4,6 +4,7 @@ import { Observable, of } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminAiToolService } from '../../services/admin-ai-tool.service';
+import { extractAdminApiError } from '../../services/admin-error';
 import type { AdminAiTool, AdminToolQuery } from '../../models/admin-ai-tool';
 import type { PagedResponse } from '../../models/paged-response';
 
@@ -44,7 +45,7 @@ export class AdminPublication {
     };
     this.allPages(query).subscribe({
       next: (tools) => { this.tools.set(tools); this.loading.set(false); },
-      error: () => { this.error.set('Publication records could not be loaded.'); this.loading.set(false); },
+      error: (err: unknown) => { this.error.set(extractAdminApiError(err, 'Publication records could not be loaded.')); this.loading.set(false); },
     });
   }
 
@@ -82,9 +83,9 @@ export class AdminPublication {
         this.notice.set(selected.action === 'publish' ? 'Tool published and visible in public discovery.' : 'Tool unpublished and removed from public discovery.');
         this.load();
       },
-      error: (response: { error?: { detail?: string; title?: string } }) => {
+      error: (response: unknown) => {
         this.busyToolId.set(null);
-        this.actionError.set(response.error?.detail ?? response.error?.title ?? 'Publication could not be changed.');
+        this.actionError.set(extractAdminApiError(response, 'Publication could not be changed.'));
       },
     });
   }

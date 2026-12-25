@@ -1,6 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { AuthService } from '../../auth/auth.service';
 import type { AdminAcquisitionJob, AdminAcquisitionJobDetail, AdminAcquisitionSource } from '../../models/admin-acquisition';
 import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
 import { AdminAcquisition } from './admin-acquisition';
@@ -90,7 +92,11 @@ describe('AdminAcquisition', () => {
 
     await TestBed.configureTestingModule({
       imports: [AdminAcquisition],
-      providers: [provideRouter([]), { provide: AdminAcquisitionService, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: AdminAcquisitionService, useValue: api },
+        { provide: AuthService, useValue: { logout: vi.fn().mockResolvedValue(true) } },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(AdminAcquisition);
@@ -125,5 +131,54 @@ describe('AdminAcquisition', () => {
     api.getSources.mockReturnValueOnce(throwError(() => new Error('offline')));
     fixture.componentInstance.loadSources();
     expect(fixture.componentInstance.sourcesError()).toContain('could not be loaded');
+  });
+
+  it('displays ValidationProblemDetails field errors and resets savingSource after API failure', () => {
+    api.createSource.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 400,
+            error: {
+              title: 'One or more validation errors occurred.',
+              errors: {
+                BaseUrl: ['BaseUrl must use a public HTTP or HTTPS host.'],
+              },
+            },
+          })
+      )
+    );
+
+    const component = fixture.componentInstance;
+    component.startCreateSource();
+    component.sourceForm.patchValue({
+      name: 'Test Source',
+      sourceType: 'Rss',
+      baseUrl: 'https://feed.example.test/rss.xml',
+    });
+    component.saveSource();
+    fixture.detectChanges();
+
+    expect(component.savingSource()).toBe(false);
+    expect(component.sourceFormError()).toBe('BaseUrl must use a public HTTP or HTTPS host.');
+  });
+
+  it('shows inline validation messages for scheduleIntervalMinutes and GitHubDataset configurationJson', () => {
+    const component = fixture.componentInstance;
+    component.startCreateSource();
+    component.sourceForm.patchValue({
+      name: 'GitHub Source',
+      sourceType: 'GitHubDataset',
+      baseUrl: 'https://github.example.test/repo',
+      isScheduled: true,
+      scheduleIntervalMinutes: 0,
+      configurationJson: '{invalid-json',
+    });
+    component.sourceForm.markAllAsTouched();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Schedule interval must be between 1 and 525,600 minutes.');
+    expect(text).toContain('Configuration JSON must be valid JSON.');
   });
 });
