@@ -200,37 +200,6 @@ npm start
 
 ---
 
-## Automated AI Tool Acquisition
-
-1. **Supported Sources:**
-   - `Rss` (RSS 2.0 / Atom feeds)
-   - `Sitemap` (XML sitemaps & sitemap indexes, up to 10 child sitemaps)
-   - `GitHubDataset` (public GitHub JSON/TOML datasets via API or raw URLs, 5 MB cap)
-   - Ad-hoc `BulkUrls` batches (up to 200 URLs per submission)
-2. **Background Processing & Concurrency Safety:**
-   - `AcquisitionWorker` materializes due scheduled sources atomically (`OUTPUT` clause in `AcquisitionJobStore`), claims jobs with `UPDLOCK, READPAST, READCOMMITTEDLOCK` and a `ClaimId` lease, and renews leases periodically via `RenewLeaseAsync`.
-   - Persistently failing scheduled sources apply bounded exponential backoff (base `ScheduleIntervalMinutes`, capped at 24 hours) without overwriting newer administrator schedule edits.
-3. **SSRF, Redirect & Rate-Limit Protections:**
-   - `SafeHttpFetcher` + `SafeSocketsHttpTransport` validate URLs, block private/loopback/link-local IP ranges both before request and inside `SocketsHttpHandler.ConnectCallback` (preventing DNS rebinding), disable automatic redirects (`AllowAutoRedirect = false`), strip `BearerToken` on cross-origin redirects, cap response sizes, and enforce bounded per-host throttling (`HostRateLimiter`, max 1,024 reference-counted host slots).
-4. **Atomic Persistence & Governance:**
-   - Each newly discovered candidate `AiTool` (`VerificationStatus = Pending`, `ApprovalStatus = Pending`, `IsPublished = false`) and its `AcquisitionJobItem` provenance row commit atomically in a single transaction, deduplicated by `NormalizedOfficialUrl` and `(SourceId, ExternalReferenceId)`.
-
----
-
-## API Documentation
-
-Swagger / OpenAPI is enabled in `Development` at `/swagger` (`Program.cs`).
-
-| Group | Base Route | Key Endpoints |
-|---|---|---|
-| **Health** | `/api/health` | `GET /`, `GET /ready` |
-| **Auth** | `/api/auth` | `GET /me`, `GET /csrf`, `POST /login`, `POST /register`, `POST /confirm-email`, `POST /resend-confirmation`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `POST /forgot-password`, `POST /reset-password` |
-| **Public Discovery** | `/api/tools`, `/api/categories`, `/api/use-cases` | `GET /api/tools`, `GET /api/tools/{slug}`, `POST /api/tools/match`, `GET /api/categories`, `GET /api/use-cases` |
-| **User Personalization** | `/api/bookmarks`, `/api/preferences`, `/api/recommendations`, `/api/collections` | Bookmarks CRUD + `/import`; Preferences `GET`/`PUT` + `/skip-onboarding` + `/browsing-history`; Recommendations `GET` + `/history/{toolSlug}`; Collections CRUD |
-| **Admin Catalog & Review** | `/api/admin` | `GET /access`, Categories CRUD, Tools CRUD, `/verification/{verify\|reject\|reopen}`, `/approval/{approve\|reject\|reopen}`, `/publication/{publish\|unpublish}` |
-| **Admin Acquisition** | `/api/admin/acquisition` | `GET`/`POST /sources`, `PUT /sources/{id}`, `POST /sources/{id}/run`, `POST /bulk-urls`, `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` |
-
----
 
 ## Testing
 
@@ -263,6 +232,6 @@ cd frontend && npm run build
 
 ## Author
 
-Harsh Randive 
+Harsh Randive ;
 Cap-coder 
 
