@@ -136,6 +136,17 @@ public sealed class EfRefreshTokenStore(AICompassDbContext dbContext) : IRefresh
         string reason,
         CancellationToken cancellationToken)
     {
+        if (dbContext.Database.CurrentTransaction is not null)
+        {
+            return await scope
+                .Where(token =>
+                    token.ConsumedAt == null &&
+                    token.RevokedAt == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(token => token.RevokedAt, now)
+                    .SetProperty(token => token.RevocationReason, reason), cancellationToken);
+        }
+
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {

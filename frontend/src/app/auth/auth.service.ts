@@ -10,11 +10,14 @@ import type {
   ConfirmEmailResponse,
   CsrfTokenResponse,
   CurrentUserResponse,
+  ForgotPasswordRequest,
   LoginRequest,
   LoginResponse,
   RegisterRequest,
   RegistrationAcceptedResponse,
   ResendConfirmationRequest,
+  ResetPasswordRequest,
+  ResetPasswordResponse,
 } from './auth.models';
 
 @Injectable({ providedIn: 'root' })
@@ -56,6 +59,20 @@ export class AuthService {
   async resendConfirmation(request: ResendConfirmationRequest): Promise<string> {
     const response = await firstValueFrom(this.http.post<RegistrationAcceptedResponse>(
       this.endpoint('resend-confirmation'), request, { withCredentials: true },
+    ));
+    return response.message;
+  }
+
+  async requestPasswordReset(request: ForgotPasswordRequest): Promise<string> {
+    const response = await firstValueFrom(this.http.post<RegistrationAcceptedResponse>(
+      this.endpoint('forgot-password'), request, { withCredentials: true },
+    ));
+    return response.message;
+  }
+
+  async resetPassword(request: ResetPasswordRequest): Promise<string> {
+    const response = await firstValueFrom(this.http.post<ResetPasswordResponse>(
+      this.endpoint('reset-password'), request, { withCredentials: true },
     ));
     return response.message;
   }
@@ -121,6 +138,28 @@ export class AuthService {
       serverConfirmed = true;
     } catch {
       // Local state is cleared below, but callers must not report server revocation as successful.
+    } finally {
+      this.clearSession();
+      this.csrfToken = null;
+      this.initialized.set(true);
+    }
+    return serverConfirmed;
+  }
+
+  async logoutAll(): Promise<boolean> {
+    let serverConfirmed = false;
+    try {
+      await firstValueFrom(this.http.post<void>(
+        this.endpoint('logout-all'),
+        {},
+        {
+          withCredentials: true,
+          context: new HttpContext().set(AUTHENTICATED_API_REQUEST, true),
+        },
+      ));
+      serverConfirmed = true;
+    } catch {
+      serverConfirmed = false;
     } finally {
       this.clearSession();
       this.csrfToken = null;

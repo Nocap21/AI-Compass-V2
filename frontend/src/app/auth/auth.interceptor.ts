@@ -14,10 +14,9 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   const auth = inject(AuthService);
   const token = auth.accessTokenForAuthenticatedRequest();
-  if (!token) return next(request);
+  const outgoing = token ? withBearer(request, token) : request;
 
-  const authenticated = withBearer(request, token);
-  return next(authenticated).pipe(catchError((error: unknown) => {
+  return next(outgoing).pipe(catchError((error: unknown) => {
     if (!(error instanceof HttpErrorResponse) || error.status !== 401 ||
         request.context.get(SKIP_AUTH_REFRESH) || request.context.get(RETRIED_AFTER_REFRESH)) {
       return throwError(() => error);

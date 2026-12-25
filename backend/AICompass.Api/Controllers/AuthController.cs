@@ -32,7 +32,8 @@ public sealed class AuthController(
     IOptions<RefreshTokenCookieOptions> refreshTokenCookieOptions,
     IWebHostEnvironment environment,
     IRegistrationService? registrationService = null,
-    IEmailConfirmationResendService? resendConfirmationService = null) : ControllerBase
+    IEmailConfirmationResendService? resendConfirmationService = null,
+    IPasswordResetService? passwordResetService = null) : ControllerBase
 {
     private const string RefreshTokenCookieName = "refreshToken";
     private const string LoginCompensationReason = "LoginAccessTokenIssuanceFailed";
@@ -343,6 +344,7 @@ public sealed class AuthController(
     }
 
     [EnableCors(AllowedOriginsOptions.CorsPolicyName)]
+    [EnableRateLimiting("ConfirmEmailAttempts")]
     [HttpPost("confirm-email")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -381,6 +383,103 @@ public sealed class AuthController(
         return Accepted(new RegistrationAcceptedResponse(
             "If the address can receive email, confirmation instructions will be sent."));
     }
+
+    [EnableCors(AllowedOriginsOptions.CorsPolicyName)]
+    [EnableRateLimiting("PasswordResetAttempts")]
+    [HttpPost("forgot-password")]
+    [ProducesResponseType<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<RegistrationAcceptedResponse>> ForgotPassword(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (passwordResetService is null)
+            return PasswordResetUnavailable();
+
+        await passwordResetService.RequestResetAsync(request, cancellationToken);
+        Response.Headers.CacheControl = "no-store";
+        return Accepted(new RegistrationAcceptedResponse(
+            "If the account exists and is eligible, password reset instructions will be sent."));
+    }
+
+    [EnableCors(AllowedOriginsOptions.CorsPolicyName)]
+    [EnableRateLimiting("PasswordResetAttempts")]
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ResetPassword(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (passwordResetService is null)
+            return PasswordResetUnavailable();
+
+        var result = await passwordResetService.ResetPasswordAsync(request, cancellationToken);
+        if (result.Outcome == PasswordResetOutcome.Succeeded)
+        {
+            return Ok(new { Message = "Password reset completed." });
+        }
+
+        if (result.Outcome == PasswordResetOutcome.ValidationFailed)
+        {
+            return BadRequest(new ValidationProblemDetails(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                [nameof(ResetPasswordRequest.NewPassword)] = ["Password does not meet the required security requirements."],
+            }));
+        }
+
+        return BadRequest(new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "Password reset could not be completed",
+            Detail = "The password reset request is invalid or no longer usable.",
+        });
+    }
+
+    [Authorize]
+    [EnableCors(AllowedOriginsOptions.CorsPolicyName)]
+    [HttpPost("logout-all")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> LogoutAll(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var userId = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            await refreshTokenService.RevokeAllForUserAsync(userId, "LogoutAll", cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            logger.LogError("All-session refresh-token revocation failed during logout-all.");
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Logout is temporarily unavailable",
+                detail: "Sessions could not be ended at this time.");
+        }
+
+        ClearRefreshTokenCookie();
+        return NoContent();
+    }
+
+    private ObjectResult PasswordResetUnavailable() => Problem(
+        statusCode: StatusCodes.Status503ServiceUnavailable,
+        title: "Password reset is temporarily unavailable",
+        detail: "Password reset cannot be completed at this time.");
 
     private BadRequestObjectResult ConfirmationRejected() => BadRequest(new ProblemDetails
     {

@@ -16,7 +16,9 @@ using AICompass.Api.Email;
 using AICompass.Api.Services.Acquisition;
 using AICompass.Api.Services.Acquisition.Adapters;
 using AICompass.Api.Services.Matching;
+using System.Net;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 
 var integrationTestConfigurator = Program.IntegrationTestHostConfigurator;
@@ -41,11 +43,16 @@ if (loginPermitLimit <= 0)
 var toolMatchPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:ToolMatchPermitLimit") ?? 30;
 if (toolMatchPermitLimit <= 0)
     throw new InvalidOperationException("RateLimiting:ToolMatchPermitLimit must be positive.");
+var confirmEmailPermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:ConfirmEmailPermitLimit") ?? 10;
+if (confirmEmailPermitLimit <= 0)
+    throw new InvalidOperationException("RateLimiting:ConfirmEmailPermitLimit must be positive.");
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     AddIpFixedWindowPolicy(options, "RegistrationAttempts", registrationPermitLimit);
     AddIpFixedWindowPolicy(options, "ResendConfirmationAttempts", registrationPermitLimit);
+    AddIpFixedWindowPolicy(options, "ConfirmEmailAttempts", confirmEmailPermitLimit);
+    AddIpFixedWindowPolicy(options, "PasswordResetAttempts", registrationPermitLimit);
     AddIpFixedWindowPolicy(options, "LoginAttempts", loginPermitLimit);
     AddIpFixedWindowPolicy(options, "ToolMatchAttempts", toolMatchPermitLimit);
 });
@@ -96,6 +103,8 @@ builder.Services.AddScoped<IEmailConfirmationMessageFactory>(provider =>
     provider.GetRequiredService<EmailConfirmationMessageFactory>());
 builder.Services.AddScoped<IRegistrationService, RegistrationService>();
 builder.Services.AddScoped<IEmailConfirmationResendService, EmailConfirmationResendService>();
+builder.Services.AddScoped<IPasswordResetMessageFactory, PasswordResetMessageFactory>();
+builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddHostedService<EmailOutboxWorker>();
 builder.Services.AddOptions<AcquisitionOptions>()
@@ -144,12 +153,16 @@ builder.Services.AddSingleton<AllowedOriginValidator>();
 builder.Services.AddOptions<AllowedOriginsOptions>()
     .Bind(builder.Configuration.GetSection(AllowedOriginsOptions.SectionName))
     .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<TrustedProxyOptions>, TrustedProxyOptionsValidator>();
+builder.Services.AddOptions<TrustedProxyOptions>()
+    .Bind(builder.Configuration.GetSection(TrustedProxyOptions.SectionName))
+    .ValidateOnStart();
 var configuredOrigins = builder.Configuration
     .GetSection(AllowedOriginsOptions.SectionName)
     .Get<AllowedOriginsOptions>()?.Origins ?? [];
 builder.Services.AddCors(options => options.AddPolicy(AllowedOriginsOptions.CorsPolicyName, policy => policy
     .WithOrigins(configuredOrigins)
-    .WithMethods("GET", "POST")
+    .WithMethods("GET", "POST", "PUT", "DELETE")
     .WithHeaders("Content-Type", "X-CSRF-TOKEN", "Authorization")
     .AllowCredentials()));
 builder.Services.AddAntiforgery(options =>
@@ -203,6 +216,31 @@ if (DevBootstrapCli.TryParseCommand(args, out var bootstrapCommand))
     return;
 }
 
+var trustedProxyOptions = app.Services.GetRequiredService<IOptions<TrustedProxyOptions>>().Value;
+if (trustedProxyOptions.Enabled)
+{
+    var forwardedHeadersOptions = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = trustedProxyOptions.ForwardLimit,
+    };
+    forwardedHeadersOptions.KnownProxies.Clear();
+    forwardedHeadersOptions.KnownIPNetworks.Clear();
+    foreach (var proxy in trustedProxyOptions.KnownProxies)
+    {
+        forwardedHeadersOptions.KnownProxies.Add(IPAddress.Parse(proxy.Trim()));
+    }
+
+    foreach (var network in trustedProxyOptions.KnownNetworks)
+    {
+        forwardedHeadersOptions.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network.Trim()));
+    }
+
+    app.UseWhen(
+        context => context.Connection.RemoteIpAddress is not null,
+        branch => branch.UseForwardedHeaders(forwardedHeadersOptions));
+}
+
 app.UseExceptionHandler();
 app.UseApplicationSecurityHeaders(app.Environment);
 
@@ -217,7 +255,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
-app.UseCors();
+app.UseCors(AllowedOriginsOptions.CorsPolicyName);
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
