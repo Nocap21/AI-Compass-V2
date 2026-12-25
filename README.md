@@ -1,10 +1,10 @@
 # AI Compass V2 — AI Tool Discovery Platform
 
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Angular](https://img.shields.io/badge/Angular-22.3-DD0031?logo=angular)](https://angular.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript)](https://www.typescriptlang.org/)
-[![SQL Server](https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver)](https://learn.microsoft.com/en-us/ef/core/)
-[![Tests](https://img.shields.io/badge/Tests-xUnit%20%2B%20Testcontainers%20%2B%20Vitest-2EA44F)](#testing)
+[![.NET]
+[![Angular]
+[![TypeScript]
+[![SQL Server]
+[![Tests]
 
 **AI Compass V2** is a full-stack web application for discovering, evaluating, comparing, and curating AI tools. Built with **Angular 22**, **ASP.NET Core (.NET 10)**, **Entity Framework Core**, and **SQL Server**, it combines a public discovery experience with role-based administration and an automated, SSRF-hardened AI tool acquisition pipeline.
 
@@ -14,19 +14,12 @@
 
 - [Project Overview](#project-overview)
 - [Key Features](#key-features)
-- [Screenshots](#screenshots)
 - [Technology Stack](#technology-stack)
 - [System Architecture](#system-architecture)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
-- [Configuration and Environment Variables](#configuration-and-environment-variables)
 - [Authentication and Security](#authentication-and-security)
-- [Automated AI Tool Acquisition](#automated-ai-tool-acquisition)
-- [API Documentation](#api-documentation)
 - [Testing](#testing)
-- [Future Enhancements](#future-enhancements)
-- [Contributing](#contributing)
-- [License](#license)
 - [Author](#author)
 
 ---
