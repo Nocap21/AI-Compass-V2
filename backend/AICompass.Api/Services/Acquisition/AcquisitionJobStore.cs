@@ -41,6 +41,8 @@ public sealed class AcquisitionJobStore(AICompassDbContext dbContext)
         await using var command = connection.CreateCommand();
         command.Transaction = (SqlTransaction)transaction.GetDbTransaction();
         command.CommandText = """
+            DECLARE @InsertedSources TABLE ([SourceId] int NOT NULL);
+
             ;WITH [due_sources] AS
             (
                 SELECT [s].[Id], [s].[SourceType], [s].[ScheduleIntervalMinutes]
@@ -63,6 +65,7 @@ public sealed class AcquisitionJobStore(AICompassDbContext dbContext)
                 [NextAttemptAt], [DiscoveredCount], [ProcessedCount], [CreatedCount],
                 [DuplicateCount], [InvalidCount], [FailedCount], [CreatedAt], [CancellationRequested]
             )
+            OUTPUT inserted.[SourceId] INTO @InsertedSources ([SourceId])
             SELECT
                 NEWID(),
                 [d].[Id],
@@ -84,15 +87,14 @@ public sealed class AcquisitionJobStore(AICompassDbContext dbContext)
             UPDATE [s]
             SET [s].[NextRunAt] = DATEADD(MINUTE, [s].[ScheduleIntervalMinutes], @Now)
             FROM [dbo].[ToolSources] AS [s]
-            WHERE [s].[IsActive] = 1
-              AND [s].[IsScheduled] = 1
-              AND [s].[ScheduleIntervalMinutes] IS NOT NULL
-              AND [s].[ScheduleIntervalMinutes] > 0
-              AND ([s].[NextRunAt] IS NULL OR [s].[NextRunAt] <= @Now);
+            INNER JOIN @InsertedSources AS [i] ON [s].[Id] = [i].[SourceId];
+
+            SELECT COUNT(*) FROM @InsertedSources;
             """;
         command.Parameters.Add(new SqlParameter("@Now", SqlDbType.DateTimeOffset) { Value = now });
 
-        var inserted = await command.ExecuteNonQueryAsync(cancellationToken);
+        var scalar = await command.ExecuteScalarAsync(cancellationToken);
+        var inserted = scalar is int count ? count : Convert.ToInt32(scalar);
         await transaction.CommitAsync(cancellationToken);
         return inserted;
     }
@@ -223,4 +225,62 @@ public sealed class AcquisitionJobStore(AICompassDbContext dbContext)
             .Where(job => job.Id == jobId)
             .Select(job => job.CancellationRequested)
             .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<bool> RenewLeaseAsync(
+        Guid jobId,
+        Guid claimId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var rowsAffected = await dbContext.AcquisitionJobs
+            .Where(job =>
+                job.Id == jobId &&
+                job.ClaimId == claimId &&
+                job.Status == AcquisitionJobStatus.Processing &&
+                !job.CancellationRequested)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(job => job.ProcessingStartedAt, now), cancellationToken);
+
+        return rowsAffected > 0;
+    }
+
+    public Task<bool> IsClaimActiveAsync(
+        Guid jobId,
+        Guid claimId,
+        CancellationToken cancellationToken) =>
+        dbContext.AcquisitionJobs
+            .AsNoTracking()
+            .AnyAsync(job =>
+                job.Id == jobId &&
+                job.ClaimId == claimId &&
+                job.Status == AcquisitionJobStatus.Processing, cancellationToken);
+
+    public async Task<bool> SaveItemsIfClaimActiveAsync(
+        Guid jobId,
+        Guid claimId,
+        IReadOnlyCollection<AcquisitionJobItem> items,
+        CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return await IsClaimActiveAsync(jobId, claimId, cancellationToken);
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        var stillActive = await dbContext.AcquisitionJobs
+            .FromSqlInterpolated($"SELECT * FROM [dbo].[AcquisitionJobs] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {jobId} AND [ClaimId] = {claimId} AND [Status] = {(int)AcquisitionJobStatus.Processing}")
+            .AsNoTracking()
+            .AnyAsync(cancellationToken);
+
+        if (!stillActive)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        dbContext.AcquisitionJobItems.AddRange(items);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
 }

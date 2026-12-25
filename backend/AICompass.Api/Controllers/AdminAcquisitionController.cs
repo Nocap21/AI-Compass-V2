@@ -391,17 +391,34 @@ public sealed class AdminAcquisitionController(
         Guid id,
         CancellationToken cancellationToken)
     {
-        var job = await dbContext.AcquisitionJobs
-            .Include(j => j.Source)
-            .SingleOrDefaultAsync(j => j.Id == id, cancellationToken);
+        var now = timeProvider.GetUtcNow();
 
-        if (job is null)
-        {
-            return NotFound();
-        }
+        var cancelledPending = await dbContext.AcquisitionJobs
+            .Where(j => j.Id == id && j.Status == AcquisitionJobStatus.Pending)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(j => j.CancellationRequested, true)
+                .SetProperty(j => j.Status, AcquisitionJobStatus.Cancelled)
+                .SetProperty(j => j.CompletedAt, now)
+                .SetProperty(j => j.LastErrorSummary, "Cancelled by administrator."), cancellationToken);
 
-        if (job.Status is not (AcquisitionJobStatus.Pending or AcquisitionJobStatus.Processing))
+        var flaggedProcessing = cancelledPending > 0
+            ? 0
+            : await dbContext.AcquisitionJobs
+                .Where(j => j.Id == id && j.Status == AcquisitionJobStatus.Processing)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(j => j.CancellationRequested, true), cancellationToken);
+
+        if (cancelledPending == 0 && flaggedProcessing == 0)
         {
+            var exists = await dbContext.AcquisitionJobs
+                .AsNoTracking()
+                .AnyAsync(j => j.Id == id, cancellationToken);
+
+            if (!exists)
+            {
+                return NotFound();
+            }
+
             return Conflict(new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
@@ -410,16 +427,12 @@ public sealed class AdminAcquisitionController(
             });
         }
 
-        job.CancellationRequested = true;
-        if (job.Status == AcquisitionJobStatus.Pending)
-        {
-            job.Status = AcquisitionJobStatus.Cancelled;
-            job.CompletedAt = timeProvider.GetUtcNow();
-            job.LastErrorSummary = "Cancelled by administrator.";
-        }
+        var updated = await dbContext.AcquisitionJobs
+            .AsNoTracking()
+            .Include(j => j.Source)
+            .SingleAsync(j => j.Id == id, cancellationToken);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return Ok(ToJobDto(job, job.Source?.Name));
+        return Ok(ToJobDto(updated, updated.Source?.Name));
     }
 
     private bool ValidateSourceRequest(AdminAcquisitionSourceRequest request, out string normalizedBaseUrl)

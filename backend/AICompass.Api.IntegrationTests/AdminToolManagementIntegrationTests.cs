@@ -69,10 +69,18 @@ public sealed class AdminToolManagementIntegrationTests(IntegrationTestCollectio
             Name = marker + " Copy", payload.ShortDescription, payload.Description,
             payload.OfficialUrl, payload.LogoUrl, payload.CategoryId,
         });
-        Assert.Equal(HttpStatusCode.Created, duplicateUrl.StatusCode);
-        using var duplicateJson = JsonDocument.Parse(await duplicateUrl.Content.ReadAsStringAsync());
-        Assert.NotEqual(slug, duplicateJson.RootElement.GetProperty("slug").GetString());
-        Assert.Equal(payload.OfficialUrl, duplicateJson.RootElement.GetProperty("officialUrl").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, duplicateUrl.StatusCode);
+
+        var secondUrl = $"https://copy-{Guid.NewGuid():N}.integration.test/tool";
+        using var secondTool = await client.PostAsJsonAsync("/api/admin/tools", new
+        {
+            Name = marker + " Copy", payload.ShortDescription, payload.Description,
+            OfficialUrl = secondUrl, payload.LogoUrl, payload.CategoryId,
+        });
+        Assert.Equal(HttpStatusCode.Created, secondTool.StatusCode);
+        using var secondJson = JsonDocument.Parse(await secondTool.Content.ReadAsStringAsync());
+        Assert.NotEqual(slug, secondJson.RootElement.GetProperty("slug").GetString());
+        Assert.Equal(secondUrl, secondJson.RootElement.GetProperty("officialUrl").GetString());
 
         using var invalid = await client.PostAsJsonAsync("/api/admin/tools", new
         {

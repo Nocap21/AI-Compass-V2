@@ -238,7 +238,7 @@ public sealed class AdminController(
         AdminAiToolRequest request,
         CancellationToken cancellationToken)
     {
-        if (!ValidateToolRequest(request)) return ValidationProblem(ModelState);
+        if (!ValidateToolRequest(request, out var normalizedOfficialUrl)) return ValidationProblem(ModelState);
         if (!await ValidateCategoryAsync(request.CategoryId, cancellationToken)) return ValidationProblem(ModelState);
 
         var slug = await CreateUniqueSlugAsync(request.Name, cancellationToken);
@@ -249,6 +249,7 @@ public sealed class AdminController(
             ShortDescription = request.ShortDescription.Trim(),
             Description = CleanOptional(request.Description),
             OfficialUrl = request.OfficialUrl.Trim(),
+            NormalizedOfficialUrl = normalizedOfficialUrl,
             LogoUrl = CleanOptional(request.LogoUrl),
             CategoryId = request.CategoryId,
             AcquisitionMethod = AcquisitionMethod.Manual,
@@ -267,6 +268,10 @@ public sealed class AdminController(
             logger.LogInformation("An AI tool slug collision occurred while creating a record.");
             return Conflict(new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = "Tool name is temporarily unavailable", Detail = "Please retry the request." });
         }
+        catch (DbUpdateException exception) when (IsNormalizedUrlCollision(exception))
+        {
+            return Conflict(new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = "Official URL already exists", Detail = "An AI tool with this official URL already exists." });
+        }
 
         var result = await GetToolDtoAsync(tool.Id, cancellationToken);
         return CreatedAtAction(nameof(GetTool), new { id = tool.Id }, result);
@@ -281,7 +286,7 @@ public sealed class AdminController(
         AdminAiToolRequest request,
         CancellationToken cancellationToken)
     {
-        if (!ValidateToolRequest(request)) return ValidationProblem(ModelState);
+        if (!ValidateToolRequest(request, out var normalizedOfficialUrl)) return ValidationProblem(ModelState);
         if (!await ValidateCategoryAsync(request.CategoryId, cancellationToken)) return ValidationProblem(ModelState);
         var tool = await dbContext.AiTools.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (tool is null) return NotFound();
@@ -290,6 +295,7 @@ public sealed class AdminController(
         tool.ShortDescription = request.ShortDescription.Trim();
         tool.Description = CleanOptional(request.Description);
         tool.OfficialUrl = request.OfficialUrl.Trim();
+        tool.NormalizedOfficialUrl = normalizedOfficialUrl;
         tool.LogoUrl = CleanOptional(request.LogoUrl);
         tool.CategoryId = request.CategoryId;
         tool.UpdatedAt = DateTimeOffset.UtcNow;
@@ -305,6 +311,15 @@ public sealed class AdminController(
                 Status = StatusCodes.Status409Conflict,
                 Title = "Concurrent modification detected",
                 Detail = "The AI tool was modified or deleted by another request. Reload and try again.",
+            });
+        }
+        catch (DbUpdateException exception) when (IsNormalizedUrlCollision(exception))
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Official URL already exists",
+                Detail = "An AI tool with this official URL already exists.",
             });
         }
 
@@ -519,13 +534,14 @@ public sealed class AdminController(
         return false;
     }
 
-    private bool ValidateToolRequest(AdminAiToolRequest request)
+    private bool ValidateToolRequest(AdminAiToolRequest request, out string normalizedOfficialUrl)
     {
+        normalizedOfficialUrl = string.Empty;
         if (string.IsNullOrWhiteSpace(request.Name))
             ModelState.AddModelError(nameof(request.Name), "Name is required.");
         if (string.IsNullOrWhiteSpace(request.ShortDescription))
             ModelState.AddModelError(nameof(request.ShortDescription), "Short description is required.");
-        if (!urlNormalizer.TryNormalizePublicHttpUrl(request.OfficialUrl, out _, out _))
+        if (!urlNormalizer.TryNormalizePublicHttpUrl(request.OfficialUrl, out normalizedOfficialUrl, out _))
             ModelState.AddModelError(nameof(request.OfficialUrl), "Enter a valid public HTTP or HTTPS URL without embedded credentials.");
         if (!string.IsNullOrWhiteSpace(request.LogoUrl) &&
             !urlNormalizer.TryNormalizePublicHttpUrl(request.LogoUrl, out _, out _))
@@ -628,6 +644,9 @@ public sealed class AdminController(
         exception.InnerException is SqlException { Number: 1205 };
 
     private static bool IsSlugCollision(DbUpdateException exception) => IsUniqueConstraintCollision(exception, "UX_AiTools_Slug");
+
+    private static bool IsNormalizedUrlCollision(DbUpdateException exception) =>
+        IsUniqueConstraintCollision(exception, "UX_AiTools_NormalizedOfficialUrl");
 
     private static bool IsUniqueConstraintCollision(DbUpdateException exception, string indexName) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 } sqlException &&
