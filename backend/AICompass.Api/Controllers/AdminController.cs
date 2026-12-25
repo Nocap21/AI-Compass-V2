@@ -3,6 +3,7 @@ using AICompass.Api.Contracts;
 using AICompass.Api.Data;
 using AICompass.Api.Models;
 using AICompass.Api.Models.Enums;
+using AICompass.Api.Services.Acquisition;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -17,7 +18,10 @@ namespace AICompass.Api.Controllers;
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = ApplicationPolicies.Admin)]
-public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminController> logger) : ControllerBase
+public sealed class AdminController(
+    AICompassDbContext dbContext,
+    IUrlNormalizer urlNormalizer,
+    ILogger<AdminController> logger) : ControllerBase
 {
     [HttpGet("access")]
     [ProducesResponseType<AdminAccessResponse>(StatusCodes.Status200OK)]
@@ -234,7 +238,7 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
         AdminAiToolRequest request,
         CancellationToken cancellationToken)
     {
-        if (!ValidateUrls(request)) return ValidationProblem(ModelState);
+        if (!ValidateToolRequest(request)) return ValidationProblem(ModelState);
         if (!await ValidateCategoryAsync(request.CategoryId, cancellationToken)) return ValidationProblem(ModelState);
 
         var slug = await CreateUniqueSlugAsync(request.Name, cancellationToken);
@@ -277,7 +281,7 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
         AdminAiToolRequest request,
         CancellationToken cancellationToken)
     {
-        if (!ValidateUrls(request)) return ValidationProblem(ModelState);
+        if (!ValidateToolRequest(request)) return ValidationProblem(ModelState);
         if (!await ValidateCategoryAsync(request.CategoryId, cancellationToken)) return ValidationProblem(ModelState);
         var tool = await dbContext.AiTools.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (tool is null) return NotFound();
@@ -289,7 +293,21 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
         tool.LogoUrl = CleanOptional(request.LogoUrl);
         tool.CategoryId = request.CategoryId;
         tool.UpdatedAt = DateTimeOffset.UtcNow;
-        await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Concurrent modification detected",
+                Detail = "The AI tool was modified or deleted by another request. Reload and try again.",
+            });
+        }
+
         return Ok(await GetToolDtoAsync(tool.Id, cancellationToken));
     }
 
@@ -360,8 +378,33 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
         tool.IsPublished = publish;
         tool.PublishedAt = publish ? DateTimeOffset.UtcNow : null;
         tool.UpdatedAt = DateTimeOffset.UtcNow;
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            try { await transaction.RollbackAsync(CancellationToken.None); } catch { }
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Concurrent modification detected",
+                Detail = "The AI tool was modified by another request. Reload and try again.",
+            });
+        }
+        catch (DbUpdateException exception) when (IsDeadlock(exception))
+        {
+            try { await transaction.RollbackAsync(CancellationToken.None); } catch { }
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Concurrent update conflict",
+                Detail = "The AI tool could not be updated due to a concurrent operation. Please retry.",
+            });
+        }
+
         return Ok(await GetToolDtoAsync(tool.Id, cancellationToken));
     }
 
@@ -405,8 +448,33 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
         }
 
         tool.UpdatedAt = DateTimeOffset.UtcNow;
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            try { await transaction.RollbackAsync(CancellationToken.None); } catch { }
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Concurrent modification detected",
+                Detail = "The AI tool was modified by another request. Reload and try again.",
+            });
+        }
+        catch (DbUpdateException exception) when (IsDeadlock(exception))
+        {
+            try { await transaction.RollbackAsync(CancellationToken.None); } catch { }
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Concurrent update conflict",
+                Detail = "The AI tool could not be updated due to a concurrent operation. Please retry.",
+            });
+        }
+
         return Ok(await GetToolDtoAsync(tool.Id, cancellationToken));
     }
 
@@ -451,12 +519,17 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
         return false;
     }
 
-    private bool ValidateUrls(AdminAiToolRequest request)
+    private bool ValidateToolRequest(AdminAiToolRequest request)
     {
-        if (!IsHttpUrl(request.OfficialUrl))
-            ModelState.AddModelError(nameof(request.OfficialUrl), "Enter an absolute HTTP or HTTPS URL.");
-        if (!string.IsNullOrWhiteSpace(request.LogoUrl) && !IsHttpUrl(request.LogoUrl))
-            ModelState.AddModelError(nameof(request.LogoUrl), "Enter an absolute HTTP or HTTPS URL.");
+        if (string.IsNullOrWhiteSpace(request.Name))
+            ModelState.AddModelError(nameof(request.Name), "Name is required.");
+        if (string.IsNullOrWhiteSpace(request.ShortDescription))
+            ModelState.AddModelError(nameof(request.ShortDescription), "Short description is required.");
+        if (!urlNormalizer.TryNormalizePublicHttpUrl(request.OfficialUrl, out _, out _))
+            ModelState.AddModelError(nameof(request.OfficialUrl), "Enter a valid public HTTP or HTTPS URL without embedded credentials.");
+        if (!string.IsNullOrWhiteSpace(request.LogoUrl) &&
+            !urlNormalizer.TryNormalizePublicHttpUrl(request.LogoUrl, out _, out _))
+            ModelState.AddModelError(nameof(request.LogoUrl), "Enter a valid public HTTP or HTTPS URL without embedded credentials.");
         return ModelState.IsValid;
     }
 
@@ -550,8 +623,9 @@ public sealed class AdminController(AICompassDbContext dbContext, ILogger<AdminC
 
     private static string? CleanOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static bool IsHttpUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && !string.IsNullOrWhiteSpace(uri.Host);
+    private static bool IsDeadlock(Exception exception) =>
+        exception is SqlException { Number: 1205 } ||
+        exception.InnerException is SqlException { Number: 1205 };
 
     private static bool IsSlugCollision(DbUpdateException exception) => IsUniqueConstraintCollision(exception, "UX_AiTools_Slug");
 

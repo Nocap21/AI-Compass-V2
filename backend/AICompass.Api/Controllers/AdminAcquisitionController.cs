@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using System.Text.Json;
 using AICompass.Api.Authorization;
@@ -9,7 +10,9 @@ using AICompass.Api.Services.Acquisition;
 using AICompass.Api.Services.Acquisition.Adapters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace AICompass.Api.Controllers;
@@ -154,37 +157,66 @@ public sealed class AdminAcquisitionController(
             });
         }
 
-        var hasActiveJob = await dbContext.AcquisitionJobs.AnyAsync(
-            j => j.SourceId == id && (j.Status == AcquisitionJobStatus.Pending || j.Status == AcquisitionJobStatus.Processing),
-            cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        if (hasActiveJob)
+        try
         {
+            if (!await AcquireSourceRunLockAsync(id, cancellationToken))
+            {
+                await RollbackSafelyAsync(transaction, CancellationToken.None);
+                return Conflict(new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "Acquisition job already active",
+                    Detail = "An acquisition job for this source is already being triggered. Please retry.",
+                });
+            }
+
+            var hasActiveJob = await dbContext.AcquisitionJobs.AnyAsync(
+                j => j.SourceId == id && (j.Status == AcquisitionJobStatus.Pending || j.Status == AcquisitionJobStatus.Processing),
+                cancellationToken);
+
+            if (hasActiveJob)
+            {
+                await RollbackSafelyAsync(transaction, cancellationToken);
+                return Conflict(new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "Acquisition job already active",
+                    Detail = "An acquisition job for this source is already pending or processing.",
+                });
+            }
+
+            var now = timeProvider.GetUtcNow();
+            var job = new AcquisitionJob
+            {
+                Id = Guid.NewGuid(),
+                SourceId = source.Id,
+                JobType = jobType.Value,
+                TriggerType = AcquisitionTriggerType.Manual,
+                Status = AcquisitionJobStatus.Pending,
+                NextAttemptAt = now,
+                CreatedByUserId = GetCurrentUserId(),
+                CreatedAt = now,
+            };
+
+            dbContext.AcquisitionJobs.Add(job);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return AcceptedAtAction(nameof(GetJob), new { id = job.Id }, ToJobDto(job, source.Name));
+        }
+        catch (Exception exception) when (exception is SqlException { Number: 1205 } ||
+                                          exception.InnerException is SqlException { Number: 1205 })
+        {
+            await RollbackSafelyAsync(transaction, CancellationToken.None);
             return Conflict(new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
                 Title = "Acquisition job already active",
-                Detail = "An acquisition job for this source is already pending or processing.",
+                Detail = "An acquisition job for this source was triggered concurrently. Please retry.",
             });
         }
-
-        var now = timeProvider.GetUtcNow();
-        var job = new AcquisitionJob
-        {
-            Id = Guid.NewGuid(),
-            SourceId = source.Id,
-            JobType = jobType.Value,
-            TriggerType = AcquisitionTriggerType.Manual,
-            Status = AcquisitionJobStatus.Pending,
-            NextAttemptAt = now,
-            CreatedByUserId = GetCurrentUserId(),
-            CreatedAt = now,
-        };
-
-        dbContext.AcquisitionJobs.Add(job);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        return AcceptedAtAction(nameof(GetJob), new { id = job.Id }, ToJobDto(job, source.Name));
     }
 
     [HttpPost("bulk-urls")]
@@ -394,6 +426,11 @@ public sealed class AdminAcquisitionController(
     {
         normalizedBaseUrl = string.Empty;
 
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            ModelState.AddModelError(nameof(request.Name), "Name is required.");
+        }
+
         if (request.SourceType is not (ToolSourceType.Rss or ToolSourceType.Sitemap or ToolSourceType.GitHubDataset))
         {
             ModelState.AddModelError(nameof(request.SourceType),
@@ -438,6 +475,43 @@ public sealed class AdminAcquisitionController(
         }
 
         return ModelState.IsValid;
+    }
+
+    private async Task<bool> AcquireSourceRunLockAsync(int sourceId, CancellationToken cancellationToken)
+    {
+        var connection = (SqlConnection)dbContext.Database.GetDbConnection();
+        await dbContext.Database.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqlTransaction?)dbContext.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = """
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock
+                @Resource = @Resource,
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 5000;
+            SELECT @result;
+            """;
+        command.Parameters.Add(new SqlParameter("@Resource", SqlDbType.NVarChar, 255)
+        {
+            Value = $"AICompass:RunSource:{sourceId}",
+        });
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is int lockResult && lockResult >= 0;
+    }
+
+    private static async Task RollbackSafelyAsync(
+        IDbContextTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+        catch (Exception)
+        {
+            // Transaction may already be aborted by SQL Server on deadlock/cancellation.
+        }
     }
 
     private string? GetCurrentUserId() =>

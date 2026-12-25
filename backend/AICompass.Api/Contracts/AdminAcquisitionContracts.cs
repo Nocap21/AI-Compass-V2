@@ -26,6 +26,7 @@ public sealed class AdminAcquisitionSourceRequest
     [StringLength(64)]
     public string? AdapterKey { get; init; }
 
+    [StringLength(16_384)]
     public string? ConfigurationJson { get; init; }
 }
 
@@ -64,6 +65,7 @@ public sealed class AdminAcquisitionJobListQuery
 
     public AcquisitionJobType? JobType { get; init; }
 
+    [Range(1, int.MaxValue)]
     public int? SourceId { get; init; }
 }
 

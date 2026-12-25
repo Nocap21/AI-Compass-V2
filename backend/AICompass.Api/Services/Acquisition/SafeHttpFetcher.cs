@@ -250,6 +250,10 @@ public sealed class SafeHttpFetcher(
                 {
                     return Failure(currentUrl, statusCode, "TIMEOUT", "HTTP response timed out while reading body.", true);
                 }
+                catch (HttpRequestException)
+                {
+                    return Failure(currentUrl, statusCode, "NETWORK_ERROR", "HTTP error occurred while reading response.", true);
+                }
                 catch (IOException)
                 {
                     return Failure(currentUrl, statusCode, "NETWORK_ERROR", "Stream error occurred while reading response.", true);

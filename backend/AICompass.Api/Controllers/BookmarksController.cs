@@ -213,7 +213,18 @@ public sealed class BookmarksController(
         }
 
         dbContext.Bookmarks.Remove(bookmark);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Bookmark not found",
+                detail: "The requested bookmark was not found.");
+        }
+
         return NoContent();
     }
 
@@ -237,19 +248,19 @@ public sealed class BookmarksController(
             return ValidationProblem(ModelState);
         }
 
-        var normalizedSlugs = request.Slugs
-            .Where(slug => !string.IsNullOrWhiteSpace(slug))
-            .Select(slug => slug.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
-        if (normalizedSlugs.Count > MaxImportBatchSize)
+        if (request.Slugs.Count > MaxImportBatchSize)
         {
             ModelState.AddModelError(
                 nameof(request.Slugs),
                 $"Cannot import more than {MaxImportBatchSize} bookmarks in a single request.");
             return ValidationProblem(ModelState);
         }
+
+        var normalizedSlugs = request.Slugs
+            .Where(slug => !string.IsNullOrWhiteSpace(slug))
+            .Select(slug => slug.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
         var importedCount = 0;
         var alreadyBookmarkedCount = 0;

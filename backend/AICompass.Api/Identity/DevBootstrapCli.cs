@@ -148,6 +148,11 @@ public static class DevBootstrapCli
             return 1;
         }
 
+        if (command.Kind == DevBootstrapCommandKind.BootstrapAdmin)
+        {
+            await ApplicationRoleInitializer.EnsureRolesAsync(services, cancellationToken);
+        }
+
         await using var scope = services.CreateAsyncScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();

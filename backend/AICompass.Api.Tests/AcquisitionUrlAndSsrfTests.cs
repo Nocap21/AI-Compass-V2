@@ -303,4 +303,127 @@ public sealed class AcquisitionUrlAndSsrfTests
         Assert.Equal(("bounce.other.example", (string?)null), observedRequests[1]);
         Assert.Equal(("public.example.com", (string?)null), observedRequests[2]);
     }
+
+    [Fact]
+    public async Task SafeHttpFetcher_StreamHttpRequestException_ReturnsTransientNetworkError()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var transport = new StubHttpTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ThrowingHttpContent(new HttpRequestException("Connection reset")),
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions()),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/tool",
+            new SafeHttpFetchRequestOptions(["text/html"], 1024 * 1024),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("NETWORK_ERROR", result.ErrorCode);
+        Assert.True(result.IsTransientFailure);
+    }
+
+    [Fact]
+    public async Task SafeHttpFetcher_Timeout_ReturnsTransientTimeoutFailure()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var transport = new AsyncStubHttpTransport(async (_, token) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions { HttpRequestTimeout = TimeSpan.FromMilliseconds(30) }),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/slow",
+            new SafeHttpFetchRequestOptions(["text/html"], 1024 * 1024),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("TIMEOUT", result.ErrorCode);
+        Assert.True(result.IsTransientFailure);
+    }
+
+    [Fact]
+    public async Task SafeHttpFetcher_CallerCancellation_PropagatesOperationCanceledException()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        using var cts = new CancellationTokenSource();
+        var transport = new AsyncStubHttpTransport(async (_, token) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions { HttpRequestTimeout = TimeSpan.FromSeconds(30) }),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        cts.CancelAfter(25);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            fetcher.FetchAsync(
+                "https://public.example.com/cancel",
+                new SafeHttpFetchRequestOptions(["text/html"], 1024 * 1024),
+                cts.Token));
+    }
+
+    [Fact]
+    public async Task SsrfAddressValidator_DnsSocketException_ThrowsSsrfBlockedException()
+    {
+        var dns = new StubDnsResolver(_ => throw new System.Net.Sockets.SocketException());
+        var validator = new SsrfAddressValidator(dns);
+
+        await Assert.ThrowsAsync<SsrfBlockedException>(() =>
+            validator.ResolveAndValidateHostAsync("unresolved.example.test", CancellationToken.None));
+    }
+
+    private sealed class AsyncStubHttpTransport(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : ISafeHttpTransport
+    {
+        public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            handler(request, cancellationToken);
+    }
+
+    private sealed class ThrowingHttpContent : HttpContent
+    {
+        private readonly Exception exception;
+
+        public ThrowingHttpContent(Exception exception)
+        {
+            this.exception = exception;
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html");
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            Task.FromException(exception);
+
+        protected override Task<Stream> CreateContentReadStreamAsync() =>
+            Task.FromException<Stream>(exception);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
 }

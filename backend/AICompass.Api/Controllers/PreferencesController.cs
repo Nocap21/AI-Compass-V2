@@ -4,6 +4,7 @@ using AICompass.Api.Data;
 using AICompass.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace AICompass.Api.Controllers;
@@ -15,6 +16,7 @@ public sealed class PreferencesController(
     AICompassDbContext dbContext,
     TimeProvider timeProvider) : ControllerBase
 {
+    private const int MaxPreferenceIds = 100;
     [HttpGet]
     [ProducesResponseType<UserPreferencesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -42,10 +44,18 @@ public sealed class PreferencesController(
         {
             ModelState.AddModelError(nameof(request.CategoryIds), "CategoryIds list is required.");
         }
+        else if (request.CategoryIds.Count > MaxPreferenceIds)
+        {
+            ModelState.AddModelError(nameof(request.CategoryIds), $"Cannot select more than {MaxPreferenceIds} categories.");
+        }
 
         if (request.UseCaseIds is null)
         {
             ModelState.AddModelError(nameof(request.UseCaseIds), "UseCaseIds list is required.");
+        }
+        else if (request.UseCaseIds.Count > MaxPreferenceIds)
+        {
+            ModelState.AddModelError(nameof(request.UseCaseIds), $"Cannot select more than {MaxPreferenceIds} use cases.");
         }
 
         if (!ModelState.IsValid)
@@ -166,7 +176,20 @@ public sealed class PreferencesController(
             });
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUserPreferencesUniqueCollision(exception))
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Preferences update conflict",
+                Detail = "Preferences were updated concurrently. Please retry.",
+            });
+        }
+
         var response = await BuildPreferencesResponseAsync(userId, cancellationToken);
         return Ok(response);
     }
@@ -202,7 +225,20 @@ public sealed class PreferencesController(
             pref.UpdatedAt = now;
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUserPreferencesUniqueCollision(exception))
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Preferences update conflict",
+                Detail = "Preferences were updated concurrently. Please retry.",
+            });
+        }
+
         var response = await BuildPreferencesResponseAsync(userId, cancellationToken);
         return Ok(response);
     }
@@ -240,7 +276,20 @@ public sealed class PreferencesController(
             pref.UpdatedAt = now;
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUserPreferencesUniqueCollision(exception))
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Preferences update conflict",
+                Detail = "Preferences were updated concurrently. Please retry.",
+            });
+        }
+
         var response = await BuildPreferencesResponseAsync(userId, cancellationToken);
         return Ok(response);
     }
@@ -253,18 +302,16 @@ public sealed class PreferencesController(
         var userId = GetAuthenticatedUserId();
         if (userId is null) return Unauthorized();
 
-        var entries = await dbContext.UserBrowsingHistory
+        await dbContext.UserBrowsingHistory
             .Where(h => h.UserId == userId)
-            .ToListAsync(cancellationToken);
-
-        if (entries.Count > 0)
-        {
-            dbContext.UserBrowsingHistory.RemoveRange(entries);
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
+            .ExecuteDeleteAsync(cancellationToken);
 
         return NoContent();
     }
+
+    private static bool IsUserPreferencesUniqueCollision(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 } sqlException &&
+        sqlException.Message.Contains("UX_UserPreferences_UserId", StringComparison.OrdinalIgnoreCase);
 
     private string? GetAuthenticatedUserId()
     {

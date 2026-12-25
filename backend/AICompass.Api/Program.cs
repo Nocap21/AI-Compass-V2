@@ -223,6 +223,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
+await ApplicationRoleInitializer.EnsureRolesAsync(app.Services);
+
 app.Run();
 
 public partial class Program

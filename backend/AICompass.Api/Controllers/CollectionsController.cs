@@ -158,7 +158,15 @@ public sealed class CollectionsController(
         collection.Name = request.Name.Trim();
         collection.Description = CleanOptional(request.Description);
         collection.UpdatedAt = timeProvider.GetUtcNow();
-        await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return CollectionNotFound();
+        }
 
         var detail = await GetOwnedCollectionDetailAsync(id, userId, cancellationToken);
         return Ok(detail);
@@ -185,7 +193,15 @@ public sealed class CollectionsController(
         }
 
         dbContext.Collections.Remove(collection);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return CollectionNotFound();
+        }
+
         return NoContent();
     }
 
@@ -325,7 +341,18 @@ public sealed class CollectionsController(
 
         dbContext.CollectionItems.Remove(entry);
         collection.UpdatedAt = timeProvider.GetUtcNow();
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Collection item not found",
+                detail: "The requested tool is not in this collection.");
+        }
+
         return NoContent();
     }
 

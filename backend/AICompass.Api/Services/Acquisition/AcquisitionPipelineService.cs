@@ -102,6 +102,7 @@ public sealed class AcquisitionPipelineService(
         var invalidCount = 0;
         var failedCount = 0;
         var cancelled = false;
+        using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         try
         {
@@ -109,7 +110,7 @@ public sealed class AcquisitionPipelineService(
                 dedupedSeeds,
                 new ParallelOptions
                 {
-                    CancellationToken = cancellationToken,
+                    CancellationToken = jobCts.Token,
                     MaxDegreeOfParallelism = Math.Max(1, settings.MaxConcurrentUrlsPerJob),
                 },
                 async (seed, token) =>
@@ -118,6 +119,7 @@ public sealed class AcquisitionPipelineService(
                     if (wasCancelled)
                     {
                         cancelled = true;
+                        jobCts.Cancel();
                         return;
                     }
 
@@ -149,6 +151,33 @@ public sealed class AcquisitionPipelineService(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException) when (jobCts.IsCancellationRequested)
+        {
+            cancelled = true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Acquisition job {JobId} failed during candidate processing.", claimedJob.Id);
+            var now = timeProvider.GetUtcNow();
+            var errorSummary = Truncate("Acquisition job failed unexpectedly during processing.", 500);
+            if (claimedJob.AttemptCount < settings.MaximumAttempts)
+            {
+                var delay = GetRetryDelay(settings, claimedJob.AttemptCount);
+                await jobStore.MarkRetryAsync(claimedJob.Id, claimedJob.ClaimId, now + delay, errorSummary, cancellationToken);
+                return;
+            }
+
+            await jobStore.MarkCompletedAsync(
+                claimedJob.Id,
+                claimedJob.ClaimId,
+                AcquisitionJobStatus.Failed,
+                new AcquisitionJobCounters(discovery.Candidates.Count, processedCount, createdCount, duplicateCount, invalidCount, failedCount + 1),
+                now,
+                errorSummary,
+                cancellationToken);
+            await UpdateSourceHealthAsync(dbContext, claimedJob.SourceId, now, succeeded: false, errorSummary, cancellationToken);
+            return;
         }
 
         if (!itemsBag.IsEmpty)
