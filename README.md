@@ -1,11 +1,5 @@
 # AI Compass V2 — AI Tool Discovery Platform
 
-[![.NET]
-[![Angular]
-[![TypeScript]
-[![SQL Server]
-[![Tests]
-
 **AI Compass V2** is a full-stack web application for discovering, evaluating, comparing, and curating AI tools. Built with **Angular 22**, **ASP.NET Core (.NET 10)**, **Entity Framework Core**, and **SQL Server**, it combines a public discovery experience with role-based administration and an automated, SSRF-hardened AI tool acquisition pipeline.
 
 ---
