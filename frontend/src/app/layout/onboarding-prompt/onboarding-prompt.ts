@@ -1,9 +1,11 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Category } from '../../models/category';
 import type { UseCase } from '../../models/recommendation';
 import { CategoryService } from '../../services/category.service';
 import { RecommendationService } from '../../services/recommendation.service';
+import { ModalFocusTrap } from '../../utils/modal-accessibility';
 
 @Component({
   selector: 'app-onboarding-prompt',
@@ -13,6 +15,18 @@ import { RecommendationService } from '../../services/recommendation.service';
 export class OnboardingPrompt {
   readonly recommendationService = inject(RecommendationService);
   private readonly categoryService = inject(CategoryService);
+  private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly dialogElement = viewChild<ElementRef<HTMLElement>>('dialogElement');
+
+  private readonly modalTrap = new ModalFocusTrap({
+    document: this.document,
+    getDialogElement: () => this.dialogElement()?.nativeElement ?? null,
+    canClose: () => !this.saving() && !this.skipping(),
+    onClose: () => {
+      void this.skip();
+    },
+  });
 
   readonly categories = signal<Category[]>([]);
   readonly useCases = signal<UseCase[]>([]);
@@ -28,10 +42,18 @@ export class OnboardingPrompt {
 
   constructor() {
     effect(() => {
-      if (this.recommendationService.needsOnboarding() && !this.optionsLoaded && !this.optionsLoading()) {
+      const open = this.recommendationService.needsOnboarding();
+      if (open && !this.optionsLoaded && !this.optionsLoading()) {
         void this.loadOptions();
       }
+      if (open && this.dialogElement()) {
+        this.modalTrap.activate();
+      } else {
+        this.modalTrap.deactivate();
+      }
     });
+
+    this.destroyRef.onDestroy(() => this.modalTrap.deactivate());
   }
 
   async loadOptions(): Promise<void> {

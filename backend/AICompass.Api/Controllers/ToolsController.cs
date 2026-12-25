@@ -97,8 +97,9 @@ public sealed class ToolsController(
         string slug,
         CancellationToken cancellationToken)
     {
+        var normalizedSlug = slug.Trim();
         var tool = await GetPublicTools()
-            .Where(item => item.Slug == slug)
+            .Where(item => item.Slug == normalizedSlug)
             .Select(item => new PublicAiToolDetailDto(
                 item.Id,
                 item.Name,

@@ -48,6 +48,10 @@ public sealed class PreferencesController(
         {
             ModelState.AddModelError(nameof(request.CategoryIds), $"Cannot select more than {MaxPreferenceIds} categories.");
         }
+        else if (request.CategoryIds.Any(id => id <= 0))
+        {
+            ModelState.AddModelError(nameof(request.CategoryIds), "CategoryIds must contain only positive identifiers.");
+        }
 
         if (request.UseCaseIds is null)
         {
@@ -57,14 +61,18 @@ public sealed class PreferencesController(
         {
             ModelState.AddModelError(nameof(request.UseCaseIds), $"Cannot select more than {MaxPreferenceIds} use cases.");
         }
+        else if (request.UseCaseIds.Any(id => id <= 0))
+        {
+            ModelState.AddModelError(nameof(request.UseCaseIds), "UseCaseIds must contain only positive identifiers.");
+        }
 
         if (!ModelState.IsValid)
         {
             return ValidationProblem(ModelState);
         }
 
-        var categoryIds = request.CategoryIds!.Where(id => id > 0).Distinct().ToList();
-        var useCaseIds = request.UseCaseIds!.Where(id => id > 0).Distinct().ToList();
+        var categoryIds = request.CategoryIds!.Distinct().ToList();
+        var useCaseIds = request.UseCaseIds!.Distinct().ToList();
 
         if (categoryIds.Count == 0 && useCaseIds.Count == 0)
         {

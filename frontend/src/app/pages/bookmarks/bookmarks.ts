@@ -31,6 +31,7 @@ export class Bookmarks implements OnInit {
   private readonly anonymousEntries = signal<BookmarkEntry[]>([]);
   private readonly anonymousLoading = signal(false);
   private readonly anonymousError = signal(false);
+  readonly failedLogoIds = signal<ReadonlySet<number>>(new Set());
 
   readonly entries = computed<BookmarkEntry[]>(() =>
     this.auth.isAuthenticated()
@@ -86,6 +87,15 @@ export class Bookmarks implements OnInit {
     if (!this.auth.isAuthenticated()) {
       this.loadRequests$.next(this.bookmarks.getBookmarkedSlugs());
     }
+  }
+
+  hasLogo(tool: BookmarkToolCard): boolean {
+    return Boolean(tool.logoUrl?.trim()) && !this.failedLogoIds().has(tool.id);
+  }
+
+  markLogoFailed(toolId: number): void {
+    if (this.failedLogoIds().has(toolId)) return;
+    this.failedLogoIds.update((current) => new Set(current).add(toolId));
   }
 
   remove(slug: string): void {

@@ -1,5 +1,5 @@
-import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { DatePipe, DOCUMENT } from '@angular/common';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, of, Subject } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
@@ -8,6 +8,7 @@ import { AdminAiToolService } from '../../services/admin-ai-tool.service';
 import { extractAdminApiError } from '../../services/admin-error';
 import type { AdminAiTool, AdminToolQuery } from '../../models/admin-ai-tool';
 import type { PagedResponse } from '../../models/paged-response';
+import { ModalFocusTrap } from '../../utils/modal-accessibility';
 
 type PublicationAction = 'publish' | 'unpublish';
 interface PublicationConfirmation { tool: AdminAiTool; action: PublicationAction }
@@ -20,6 +21,15 @@ interface PublicationConfirmation { tool: AdminAiTool; action: PublicationAction
 })
 export class AdminPublication {
   private readonly api = inject(AdminAiToolService);
+  private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly dialogElement = viewChild<ElementRef<HTMLElement>>('confirmDialog');
+  private readonly modalTrap = new ModalFocusTrap({
+    document: this.document,
+    getDialogElement: () => this.dialogElement()?.nativeElement ?? null,
+    canClose: () => this.busyToolId() === null,
+    onClose: () => this.cancelConfirmation(),
+  });
   readonly tools = signal<AdminAiTool[]>([]);
   readonly search = signal('');
   readonly loading = signal(false);
@@ -68,6 +78,15 @@ export class AdminPublication {
         this.loading.set(false);
       });
 
+    effect(() => {
+      if (this.confirmation() && this.dialogElement()) {
+        this.modalTrap.activate();
+      } else {
+        this.modalTrap.deactivate();
+      }
+    });
+
+    this.destroyRef.onDestroy(() => this.modalTrap.deactivate());
     this.load();
   }
 

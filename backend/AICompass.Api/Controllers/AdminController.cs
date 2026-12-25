@@ -79,6 +79,15 @@ public sealed class AdminController(
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Category was modified or deleted",
+                Detail = "The category was modified or deleted by another administrator. Reload and try again.",
+            });
+        }
         catch (DbUpdateException exception) when (IsUniqueConstraintCollision(exception, "UX_Categories_Slug"))
         {
             logger.LogInformation("A category slug collision occurred while creating a record.");
@@ -115,6 +124,15 @@ public sealed class AdminController(
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Category was modified or deleted",
+                Detail = "The category was modified or deleted by another administrator. Reload and try again.",
+            });
         }
         catch (DbUpdateException exception) when (IsUniqueConstraintCollision(exception, "UX_Categories_Slug"))
         {

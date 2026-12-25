@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, filter, map, merge, of, Subject, switchMap } from 'rxjs';
@@ -32,6 +32,7 @@ export class AiToolDetails implements OnInit {
   loading = true;
   error = false;
   notFound = false;
+  readonly failedLogoIds = signal<ReadonlySet<number>>(new Set());
 
   ngOnInit(): void {
     this.route.paramMap
@@ -75,6 +76,15 @@ export class AiToolDetails implements OnInit {
         }
         this.changeDetector.markForCheck();
       });
+  }
+
+  hasLogo(tool: ToolDetail): boolean {
+    return Boolean(tool.logoUrl?.trim()) && !this.failedLogoIds().has(tool.id);
+  }
+
+  markLogoFailed(toolId: number): void {
+    if (this.failedLogoIds().has(toolId)) return;
+    this.failedLogoIds.update((current) => new Set(current).add(toolId));
   }
 
   retry(): void {

@@ -1,5 +1,5 @@
 @if (recommendationService.needsOnboarding()) {
-  <div class="onboarding-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+  <div class="onboarding-backdrop" #dialogElement tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
     <div class="onboarding-dialog">
       <header class="onboarding-header">
         <span class="eyebrow">PERSONALIZE YOUR DISCOVERY</span>

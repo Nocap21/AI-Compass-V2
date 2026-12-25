@@ -150,4 +150,20 @@ describe('ToolComparison', () => {
     expect(comparison.getSelectedSlugs()).toEqual([]);
     expect(page.nativeElement.textContent).toContain('No tools selected');
   });
+
+  it('falls back to initial monogram when comparison logo image fails to load', async () => {
+    comparison.add('code-helper');
+    const page = render();
+    expectTool('code-helper').flush(codeHelper);
+    await page.whenStable();
+    page.detectChanges();
+
+    const logo = page.nativeElement.querySelector('.tool-logo') as HTMLImageElement | null;
+    expect(logo).not.toBeNull();
+    logo!.dispatchEvent(new Event('error'));
+    page.detectChanges();
+
+    expect(page.nativeElement.querySelector('.tool-logo')).toBeNull();
+    expect(page.nativeElement.querySelector('.tool-mark')?.textContent?.trim()).toBe('C');
+  });
 });

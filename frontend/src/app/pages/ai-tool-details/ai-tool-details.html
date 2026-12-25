@@ -18,8 +18,8 @@
   } @else if (tool) {
     <article class="tool-profile">
       <div class="profile-heading">
-        @if (tool.logoUrl?.trim()) {
-          <img class="tool-logo" [src]="tool.logoUrl" [alt]="tool.name + ' logo'" />
+        @if (hasLogo(tool)) {
+          <img class="tool-logo" [src]="tool.logoUrl" [alt]="tool.name + ' logo'" (error)="markLogoFailed(tool.id)" />
         } @else {
           <span class="tool-mark" aria-hidden="true">{{ tool.name.charAt(0) }}</span>
         }

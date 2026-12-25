@@ -26,7 +26,7 @@
 
 @if (confirmation(); as selected) {
   <div class="confirm-backdrop">
-    <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <section class="confirm-dialog" #confirmDialog tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description">
       <h2 id="confirm-title">{{ selected.action === 'publish' ? 'Publish tool?' : 'Unpublish tool?' }}</h2>
       <p id="confirm-description">{{ selected.action === 'publish' ? 'Confirming will make this tool publicly visible through AI Compass.' : 'Confirming will remove this tool from public discovery.' }}</p>
       <p class="target-name">{{ selected.tool.name }}</p>

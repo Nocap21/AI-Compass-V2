@@ -109,4 +109,42 @@ describe('AdminPublication', () => {
     expect(fixture.componentInstance.notice()).toBeNull();
     expect(fixture.componentInstance.confirmation()).not.toBeNull();
   });
+
+  it('traps focus in confirmation dialog, closes on Escape when idle, blocks Escape while saving, and restores focus', async () => {
+    const trigger = fixture.nativeElement.querySelector('.queue button') as HTMLButtonElement;
+    trigger.focus();
+
+    fixture.componentInstance.requestPublish(ready);
+    fixture.detectChanges();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+    expect(buttons.length).toBe(2);
+
+    buttons[1].focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(buttons[0]);
+
+    buttons[0].focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    expect(document.activeElement).toBe(buttons[1]);
+
+    // Block Escape while request is in flight
+    fixture.componentInstance.busyToolId.set(ready.id);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(fixture.componentInstance.confirmation()).not.toBeNull();
+
+    // Allow Escape when idle and restore focus
+    fixture.componentInstance.busyToolId.set(null);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.confirmation()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
 });

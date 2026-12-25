@@ -181,4 +181,18 @@ describe('AiToolDetails', () => {
     expect(fixture.nativeElement.querySelector('.profile-information')).toBeNull();
     expect(fixture.nativeElement.querySelector('a.official-link[href]')).toBeNull();
   });
+
+  it('falls back to initial monogram when detail logo image fails to load', async () => {
+    expectDetail().flush({ ...tool, logoUrl: 'https://example.test/broken.svg' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const logo = fixture.nativeElement.querySelector('.tool-logo') as HTMLImageElement | null;
+    expect(logo).not.toBeNull();
+    logo!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.tool-logo')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.tool-mark')?.textContent?.trim()).toBe('W');
+  });
 });

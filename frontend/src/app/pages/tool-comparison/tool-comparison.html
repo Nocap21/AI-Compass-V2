@@ -39,8 +39,8 @@
               <th scope="col">
                 <div class="tool-heading">
                   @if (isAvailable(entry)) {
-                    @if (entry.tool.logoUrl?.trim()) {
-                      <img class="tool-logo" [src]="entry.tool.logoUrl" [alt]="entry.tool.name + ' logo'" />
+                    @if (hasLogo(entry.tool)) {
+                      <img class="tool-logo" [src]="entry.tool.logoUrl" [alt]="entry.tool.name + ' logo'" (error)="markLogoFailed(entry.tool.id)" />
                     } @else {
                       <span class="tool-mark" aria-hidden="true">{{ entry.tool.name.charAt(0) }}</span>
                     }

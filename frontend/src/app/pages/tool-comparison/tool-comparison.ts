@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of, Subject, switchMap, throwError } from 'rxjs';
@@ -26,6 +26,7 @@ export class ToolComparison implements OnInit {
   entries: ComparisonEntry[] = [];
   loading = false;
   error = false;
+  readonly failedLogoIds = signal<ReadonlySet<number>>(new Set());
 
   ngOnInit(): void {
     this.loadRequests$
@@ -85,6 +86,15 @@ export class ToolComparison implements OnInit {
 
   retry(): void {
     this.loadRequests$.next(this.comparison.getSelectedSlugs());
+  }
+
+  hasLogo(tool: ToolDetail): boolean {
+    return Boolean(tool.logoUrl?.trim()) && !this.failedLogoIds().has(tool.id);
+  }
+
+  markLogoFailed(toolId: number): void {
+    if (this.failedLogoIds().has(toolId)) return;
+    this.failedLogoIds.update((current) => new Set(current).add(toolId));
   }
 
   isAvailable(entry: ComparisonEntry): entry is { slug: string; tool: ToolDetail } {

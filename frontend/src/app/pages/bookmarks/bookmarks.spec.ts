@@ -142,4 +142,20 @@ describe('Bookmarks', () => {
     expect(bookmarks.count()).toBe(0);
     expect(fixture.nativeElement.textContent).toContain('No bookmarks yet');
   });
+
+  it('falls back to initial monogram when logo image fails to load', async () => {
+    bookmarks.add('word-helper');
+    const fixture = render();
+    expectTool('word-helper').flush({ ...wordHelper, logoUrl: 'https://example.test/word-helper.svg' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const logo = fixture.nativeElement.querySelector('.tool-logo') as HTMLImageElement | null;
+    expect(logo).not.toBeNull();
+    logo!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.tool-logo')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.tool-mark')?.textContent?.trim()).toBe('W');
+  });
 });
