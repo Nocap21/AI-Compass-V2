@@ -66,19 +66,6 @@ The AI tool ecosystem grows daily across fragmented directories, feeds, and repo
 
 ---
 
-## Screenshots
-
-> Screenshots are not yet committed to the repository. Placeholder slots are reserved below:
-
-| Public Home & AI Tool Finder | Catalog & Side-by-Side Comparison |
-|---|---|
-| `<!-- Add docs/screenshots/home-tool-finder.png -->` | `<!-- Add docs/screenshots/compare-tools.png -->` |
-
-| Admin Acquisition & Job Inspector | Admin Review & Publication Queue |
-|---|---|
-| `<!-- Add docs/screenshots/admin-acquisition.png -->` | `<!-- Add docs/screenshots/admin-review.png -->` |
-
----
 
 ## Technology Stack
 
@@ -202,22 +189,6 @@ npm start
 
 ---
 
-## Configuration and Environment Variables
-
-Use `.NET User Secrets` in Development and environment variables / secret management in deployed environments. Never commit real credentials.
-
-| Setting Key | Required | Description | Example / Placeholder |
-|---|---|---|---|
-| `ConnectionStrings:DefaultConnection` | Yes | SQL Server connection string | `Server=...;Database=AICompassV2;...` |
-| `Jwt:SigningKey` | Yes | Symmetric HS256 signing key (min 32 chars) | `<32+-char-secret-key>` |
-| `Jwt:Issuer` / `Jwt:Audience` | Yes | Token issuer and audience (`appsettings.json`) | `AICompass.Api` / `AICompass.Client` |
-| `AllowedOrigins:Origins:0` | Yes | Allowed frontend origin(s) for CORS & email links | `http://localhost:4200` |
-| `AllowedHosts` | Yes (Prod) | Allowed host header(s) (`appsettings.Production.json` defaults to `localhost`) | `your-domain.example` |
-| `ForwardedHeaders:Enabled` | Behind Proxy | Enables `X-Forwarded-For` / `X-Forwarded-Proto` with explicit `KnownProxies`/`KnownNetworks` | `false` (dev) |
-| `Smtp:Host`, `Smtp:Port`, `Smtp:FromAddress`, `Smtp:Username`, `Smtp:Password` | Optional (for live email) | MailKit SMTP settings; validated on startup if any SMTP key is set | `smtp.example.com`, `587`, `no-reply@example.com` |
-| `RefreshTokenCookie:SecureInDevelopment` | Optional | Defaults to `true` (`localhost` works over HTTP in Chromium/Firefox; set `false` for non-localhost HTTP testing) | `true` |
-
----
 
 ## Authentication and Security
 
@@ -290,31 +261,8 @@ cd frontend && npm run build
 
 ---
 
-## Future Enhancements
-
-- **Persistent Data Protection Key Ring:** Persist ASP.NET Core Data Protection keys (`PersistKeysToDbContext`) with at-rest encryption for multi-instance and restart-safe outbox/antiforgery/Identity tokens.
-- **Personalized Homepage Recommendations UI:** Connect `RecommendationService` to the homepage `Recommended for You` section for authenticated users with configured onboarding interests (with public featured tools as fallback).
-- **Collections Frontend UI:** Build Angular UI on top of the existing `/api/collections` backend endpoints.
-- **Production Deployment Configuration:** Configure live SMTP verified sender domain, production `AllowedHosts`, `AllowedOrigins`, and reverse-proxy `ForwardedHeaders`.
-
----
-
-## Contributing
-
-Contributions and feedback are welcome:
-1. Fork the repository and create a feature branch from `main`.
-2. Keep changes focused and add/update unit or integration tests for new behavior.
-3. Ensure backend builds, backend unit/integration tests, and `ng test --watch=false` pass before opening a pull request.
-
----
-
-## License
-
-No license file is currently included in this repository. All rights are reserved by the author unless a license is added.
-
----
-
 ## Author
 
-**Harsh Randive**  
-GitHub: [@Nocap21](https://github.com/Nocap21)
+Harsh Randive 
+Cap-coder 
+
