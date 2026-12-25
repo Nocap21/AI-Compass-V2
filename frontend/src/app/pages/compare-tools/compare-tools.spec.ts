@@ -101,8 +101,9 @@ describe('CompareTools', () => {
     const page = render();
     expect(page.nativeElement.querySelector('h1')?.textContent?.trim()).toBe('Compare AI Tools');
     expect(page.nativeElement.textContent).toContain(
-      'Pick any two tools to see how they stack up on rating, price, platforms, and more.',
+      'Select any two AI tools to compare their categories, descriptions, official websites, and publication status side by side.',
     );
+    expect(page.nativeElement.textContent).not.toContain('rating, price, platforms');
     expect(page.nativeElement.textContent).toContain('Loading published AI tools');
 
     expectToolsPage(1).flush(paged(catalogPageOneTools));
