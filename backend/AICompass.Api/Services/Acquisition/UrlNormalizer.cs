@@ -81,7 +81,11 @@ public sealed class UrlNormalizer : IUrlNormalizer
             path = path.TrimEnd('/');
         }
 
-        var query = FilterQueryString(uri.Query);
+        if (!TryFilterQueryString(uri.Query, out var query))
+        {
+            errorCode = "INVALID_URL";
+            return false;
+        }
 
         var builder = new UriBuilder(scheme, host)
         {
@@ -103,11 +107,12 @@ public sealed class UrlNormalizer : IUrlNormalizer
         return true;
     }
 
-    private static string FilterQueryString(string rawQuery)
+    private static bool TryFilterQueryString(string rawQuery, out string filteredQuery)
     {
+        filteredQuery = string.Empty;
         if (string.IsNullOrWhiteSpace(rawQuery) || rawQuery == "?")
         {
-            return string.Empty;
+            return true;
         }
 
         var trimmed = rawQuery.TrimStart('?');
@@ -118,13 +123,23 @@ public sealed class UrlNormalizer : IUrlNormalizer
         {
             var eqIndex = part.IndexOf('=');
             var key = eqIndex >= 0 ? part[..eqIndex] : part;
-            var decodedKey = Uri.UnescapeDataString(key);
+            string decodedKey;
+            try
+            {
+                decodedKey = Uri.UnescapeDataString(key);
+            }
+            catch (UriFormatException)
+            {
+                return false;
+            }
+
             if (!TrackingQueryParameters.Contains(decodedKey))
             {
                 kept.Add(part);
             }
         }
 
-        return kept.Count == 0 ? string.Empty : string.Join('&', kept);
+        filteredQuery = kept.Count == 0 ? string.Empty : string.Join('&', kept);
+        return true;
     }
 }

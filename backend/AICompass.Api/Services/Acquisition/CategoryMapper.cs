@@ -3,8 +3,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AICompass.Api.Services.Acquisition;
 
+public sealed record ActiveCategoryInfo(int Id, string Name, string Slug);
+
 public interface ICategoryMapper
 {
+    Task<IReadOnlyList<ActiveCategoryInfo>> LoadActiveCategoriesAsync(CancellationToken cancellationToken);
+
+    int? MatchCategoryId(
+        string? categoryHint,
+        IReadOnlyList<string>? tags,
+        IReadOnlyList<ActiveCategoryInfo> activeCategories);
+
     Task<int?> MatchCategoryIdAsync(
         string? categoryHint,
         IReadOnlyList<string>? tags,
@@ -13,10 +22,43 @@ public interface ICategoryMapper
 
 public sealed class CategoryMapper(AICompassDbContext dbContext) : ICategoryMapper
 {
+    public async Task<IReadOnlyList<ActiveCategoryInfo>> LoadActiveCategoriesAsync(CancellationToken cancellationToken) =>
+        await dbContext.Categories
+            .AsNoTracking()
+            .Where(category => category.IsActive)
+            .Select(category => new ActiveCategoryInfo(category.Id, category.Name, category.Slug))
+            .ToListAsync(cancellationToken);
+
     public async Task<int?> MatchCategoryIdAsync(
         string? categoryHint,
         IReadOnlyList<string>? tags,
         CancellationToken cancellationToken)
+    {
+        var candidates = CollectCandidates(categoryHint, tags);
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var activeCategories = await LoadActiveCategoriesAsync(cancellationToken);
+        return MatchCategoryId(candidates, activeCategories);
+    }
+
+    public int? MatchCategoryId(
+        string? categoryHint,
+        IReadOnlyList<string>? tags,
+        IReadOnlyList<ActiveCategoryInfo> activeCategories)
+    {
+        var candidates = CollectCandidates(categoryHint, tags);
+        if (candidates.Count == 0 || activeCategories.Count == 0)
+        {
+            return null;
+        }
+
+        return MatchCategoryId(candidates, activeCategories);
+    }
+
+    private static List<string> CollectCandidates(string? categoryHint, IReadOnlyList<string>? tags)
     {
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(categoryHint))
@@ -29,17 +71,13 @@ public sealed class CategoryMapper(AICompassDbContext dbContext) : ICategoryMapp
             candidates.AddRange(tags.Where(t => !string.IsNullOrWhiteSpace(t)));
         }
 
-        if (candidates.Count == 0)
-        {
-            return null;
-        }
+        return candidates;
+    }
 
-        var activeCategories = await dbContext.Categories
-            .AsNoTracking()
-            .Where(category => category.IsActive)
-            .Select(category => new { category.Id, category.Name, category.Slug })
-            .ToListAsync(cancellationToken);
-
+    private static int? MatchCategoryId(
+        IReadOnlyList<string> candidates,
+        IReadOnlyList<ActiveCategoryInfo> activeCategories)
+    {
         if (activeCategories.Count == 0)
         {
             return null;

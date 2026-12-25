@@ -397,6 +397,49 @@ public sealed class AcquisitionUrlAndSsrfTests
             validator.ResolveAndValidateHostAsync("unresolved.example.test", CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("https://public.example.com/tool?%ZZ=1")]
+    [InlineData("https://public.example.com/tool?foo%=bar")]
+    public void UrlNormalizer_MalformedPercentEncodedQueryKey_DoesNotThrow(string rawUrl)
+    {
+        var normalizer = new UrlNormalizer();
+
+        var ok = normalizer.TryNormalizePublicHttpUrl(rawUrl, out var normalized, out var errorCode);
+
+        Assert.True(ok);
+        Assert.Contains("%25", normalized);
+        Assert.Null(errorCode);
+    }
+
+    [Fact]
+    public async Task SafeHttpFetcher_MalformedRelativeRedirectLocation_ReturnsControlledFailure()
+    {
+        var dns = new StubDnsResolver(_ => [IPAddress.Parse("93.184.216.34")]);
+        var validator = new SsrfAddressValidator(dns);
+        var transport = new StubHttpTransport(_ =>
+        {
+            var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+            redirect.Headers.Location = new Uri("///:invalid", UriKind.Relative);
+            return redirect;
+        });
+
+        var fetcher = new SafeHttpFetcher(
+            transport,
+            new UrlNormalizer(),
+            validator,
+            Options.Create(new AcquisitionOptions()),
+            NullLogger<SafeHttpFetcher>.Instance);
+
+        var result = await fetcher.FetchAsync(
+            "https://public.example.com/start",
+            new SafeHttpFetchRequestOptions(["text/html"], 1024 * 1024),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.ErrorCode is "INVALID_REDIRECT" or "INVALID_URL");
+        Assert.False(result.IsTransientFailure);
+    }
+
     private sealed class AsyncStubHttpTransport(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : ISafeHttpTransport
     {

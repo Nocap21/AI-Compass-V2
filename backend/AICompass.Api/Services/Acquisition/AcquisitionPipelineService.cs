@@ -70,6 +70,15 @@ public sealed class AcquisitionPipelineService(
         using var leaseCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var renewalTask = RenewLeaseLoopAsync(claimedJob.Id, claimedJob.ClaimId, settings.ProcessingLease, leaseCts.Token, jobCts);
 
+        var discoveredCount = 0;
+        var processedCount = 0;
+        var createdCount = 0;
+        var duplicateCount = 0;
+        var invalidCount = 0;
+        var failedCount = 0;
+        var cancelled = false;
+        var claimLost = false;
+
         try
         {
             var discovery = await adapter.DiscoverAsync(entityJob, source, jobCts.Token);
@@ -104,16 +113,15 @@ public sealed class AcquisitionPipelineService(
                 return;
             }
 
+            discoveredCount = discovery.Candidates.Count;
             var dedupedSeeds = DeduplicateSeedsInBatch(claimedJob.Id, discovery.Candidates, out var batchDuplicates);
             var itemsBag = new ConcurrentBag<AcquisitionJobItem>(batchDuplicates);
+            processedCount = batchDuplicates.Count;
+            duplicateCount = batchDuplicates.Count;
 
-            var processedCount = batchDuplicates.Count;
-            var createdCount = 0;
-            var duplicateCount = batchDuplicates.Count;
-            var invalidCount = 0;
-            var failedCount = 0;
-            var cancelled = false;
-            var claimLost = false;
+            var activeCategories = await jobScope.ServiceProvider
+                .GetRequiredService<ICategoryMapper>()
+                .LoadActiveCategoriesAsync(jobCts.Token);
 
             try
             {
@@ -127,7 +135,14 @@ public sealed class AcquisitionPipelineService(
                     async (seed, token) =>
                     {
                         var (item, wasCancelled, createdAtomically, lostClaim) =
-                            await ProcessCandidateAsync(claimedJob.Id, claimedJob.ClaimId, claimedJob.SourceId, seed, settings, token);
+                            await ProcessCandidateAsync(
+                                claimedJob.Id,
+                                claimedJob.ClaimId,
+                                claimedJob.SourceId,
+                                seed,
+                                settings,
+                                activeCategories,
+                                token);
                         if (lostClaim)
                         {
                             claimLost = true;
@@ -186,33 +201,6 @@ public sealed class AcquisitionPipelineService(
                     }
                 }
             }
-            catch (Exception ex)
-            {
-                await StopLeaseRenewalAsync(leaseCts, renewalTask);
-                logger.LogError(ex, "Acquisition job {JobId} failed during candidate processing.", claimedJob.Id);
-                var now = timeProvider.GetUtcNow();
-                var errorSummary = Truncate("Acquisition job failed unexpectedly during processing.", 500);
-                if (claimedJob.AttemptCount < settings.MaximumAttempts)
-                {
-                    var delay = GetRetryDelay(settings, claimedJob.AttemptCount);
-                    await jobStore.MarkRetryAsync(claimedJob.Id, claimedJob.ClaimId, now + delay, errorSummary, cancellationToken);
-                    return;
-                }
-
-                var failedRows = await jobStore.MarkCompletedAsync(
-                    claimedJob.Id,
-                    claimedJob.ClaimId,
-                    AcquisitionJobStatus.Failed,
-                    new AcquisitionJobCounters(discovery.Candidates.Count, processedCount, createdCount, duplicateCount, invalidCount, failedCount + 1),
-                    now,
-                    errorSummary,
-                    cancellationToken);
-                if (failedRows > 0)
-                {
-                    await UpdateSourceHealthAsync(dbContext, claimedJob.SourceId, now, succeeded: false, errorSummary, cancellationToken);
-                }
-                return;
-            }
 
             await StopLeaseRenewalAsync(leaseCts, renewalTask);
 
@@ -232,7 +220,7 @@ public sealed class AcquisitionPipelineService(
 
             var completedAt = timeProvider.GetUtcNow();
             var counters = new AcquisitionJobCounters(
-                discovery.Candidates.Count,
+                discoveredCount,
                 processedCount,
                 createdCount,
                 duplicateCount,
@@ -258,6 +246,55 @@ public sealed class AcquisitionPipelineService(
             {
                 await UpdateSourceHealthAsync(dbContext, claimedJob.SourceId, completedAt, succeeded: true, null, cancellationToken);
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (jobCts.IsCancellationRequested)
+        {
+            await StopLeaseRenewalAsync(leaseCts, renewalTask);
+            if (claimLost)
+            {
+                return;
+            }
+
+            try
+            {
+                var isCancelled = await jobStore.IsCancellationRequestedAsync(claimedJob.Id, cancellationToken);
+                if (!isCancelled)
+                {
+                    return;
+                }
+
+                await jobStore.MarkCompletedAsync(
+                    claimedJob.Id,
+                    claimedJob.ClaimId,
+                    AcquisitionJobStatus.Cancelled,
+                    new AcquisitionJobCounters(discoveredCount, processedCount, createdCount, duplicateCount, invalidCount, failedCount),
+                    timeProvider.GetUtcNow(),
+                    "Job cancelled by administrator.",
+                    cancellationToken);
+            }
+            catch (Exception dbEx) when (dbEx is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(dbEx, "Failed to record cancellation for acquisition job {JobId} (claim {ClaimId}).",
+                    claimedJob.Id, claimedJob.ClaimId);
+            }
+        }
+        catch (Exception ex)
+        {
+            await HandleUnexpectedJobFailureAsync(
+                dbContext,
+                jobStore,
+                claimedJob,
+                settings,
+                new AcquisitionJobCounters(discoveredCount, processedCount, createdCount, duplicateCount, invalidCount, failedCount + 1),
+                claimLost,
+                leaseCts,
+                renewalTask,
+                ex,
+                cancellationToken);
         }
         finally
         {
@@ -309,6 +346,7 @@ public sealed class AcquisitionPipelineService(
         int? sourceId,
         AcquisitionCandidateSeed seed,
         AcquisitionOptions settings,
+        IReadOnlyList<ActiveCategoryInfo> activeCategories,
         CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -370,7 +408,7 @@ public sealed class AcquisitionPipelineService(
 
         var categoryHint = !string.IsNullOrWhiteSpace(seed.CategoryHint) ? seed.CategoryHint : pageMeta?.CategoryHint;
         var tags = seed.Tags.Count > 0 ? seed.Tags : (pageMeta?.Tags ?? []);
-        var categoryId = await categoryMapper.MatchCategoryIdAsync(categoryHint, tags, cancellationToken);
+        var categoryId = categoryMapper.MatchCategoryId(categoryHint, tags, activeCategories);
 
         var validation = candidateValidator.Validate(officialUrl, pageMeta, seed, categoryId, sourceId);
         if (!validation.IsValid || validation.Candidate is null)
@@ -520,6 +558,63 @@ public sealed class AcquisitionPipelineService(
         catch (OperationCanceledException)
         {
             // Expected when stopping the renewal loop.
+        }
+    }
+
+    private async Task HandleUnexpectedJobFailureAsync(
+        AICompassDbContext dbContext,
+        AcquisitionJobStore jobStore,
+        ClaimedAcquisitionJob claimedJob,
+        AcquisitionOptions settings,
+        AcquisitionJobCounters counters,
+        bool claimLost,
+        CancellationTokenSource leaseCts,
+        Task renewalTask,
+        Exception ex,
+        CancellationToken cancellationToken)
+    {
+        await StopLeaseRenewalAsync(leaseCts, renewalTask);
+        logger.LogError(ex, "Acquisition job {JobId} failed unexpectedly during processing.", claimedJob.Id);
+
+        if (claimLost || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var errorSummary = Truncate("Acquisition job failed unexpectedly during processing.", 500);
+
+        try
+        {
+            if (claimedJob.AttemptCount < settings.MaximumAttempts)
+            {
+                var delay = GetRetryDelay(settings, claimedJob.AttemptCount);
+                await jobStore.MarkRetryAsync(claimedJob.Id, claimedJob.ClaimId, now + delay, errorSummary, cancellationToken);
+                return;
+            }
+
+            var failedRows = await jobStore.MarkCompletedAsync(
+                claimedJob.Id,
+                claimedJob.ClaimId,
+                AcquisitionJobStatus.Failed,
+                counters,
+                now,
+                errorSummary,
+                cancellationToken);
+            if (failedRows > 0)
+            {
+                await UpdateSourceHealthAsync(dbContext, claimedJob.SourceId, now, succeeded: false, errorSummary, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception dbEx)
+        {
+            logger.LogError(dbEx,
+                "Failed to record failure state for acquisition job {JobId} (claim {ClaimId}); lease recovery remains available.",
+                claimedJob.Id, claimedJob.ClaimId);
         }
     }
 

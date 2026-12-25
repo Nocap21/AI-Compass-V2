@@ -181,9 +181,17 @@ public sealed class SafeHttpFetcher(
                         return Failure(currentUrl, statusCode, "INVALID_REDIRECT", "Redirect response did not specify a destination.", false);
                     }
 
-                    var resolvedLocation = location.IsAbsoluteUri
-                        ? location.AbsoluteUri
-                        : new Uri(currentUri, location).AbsoluteUri;
+                    string resolvedLocation;
+                    try
+                    {
+                        resolvedLocation = location.IsAbsoluteUri
+                            ? location.AbsoluteUri
+                            : new Uri(currentUri, location).AbsoluteUri;
+                    }
+                    catch (UriFormatException)
+                    {
+                        return Failure(currentUrl, statusCode, "INVALID_REDIRECT", "Redirect destination is not a valid URI.", false);
+                    }
 
                     if (!urlNormalizer.TryNormalizePublicHttpUrl(resolvedLocation, out var nextUrl, out var redirectUrlError))
                     {
