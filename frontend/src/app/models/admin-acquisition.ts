@@ -79,4 +79,6 @@ export interface AdminAcquisitionJobItem {
 export interface AdminAcquisitionJobDetail {
   job: AdminAcquisitionJob;
   items: AdminAcquisitionJobItem[];
+  totalItemCount?: number;
+  itemsTruncated?: boolean;
 }

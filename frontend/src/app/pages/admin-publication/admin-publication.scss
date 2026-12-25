@@ -6,7 +6,7 @@
 .admin-nav .active { background: #eef0f8; color: #344eaa; font-weight: 650; }
 .intro, .empty, .tool-row p { color: #596273; }
 .search { display: grid; max-width: 32rem; gap: .35rem; margin: 1rem 0; color: #394253; }
-input { padding: .65rem; border: 1px solid #cfd5e0; border-radius: .5rem; font: inherit; }
+input { width: 100%; min-width: 0; padding: .65rem; border: 1px solid #cfd5e0; border-radius: .5rem; font: inherit; }
 .queue { margin-top: 1.25rem; }
 .queue h2 { display: flex; align-items: center; gap: .5rem; font-size: 1.1rem; }
 .queue h2 span { display: inline-grid; min-width: 1.5rem; height: 1.5rem; place-items: center; border-radius: 999px; background: #eef0f8; color: #344eaa; font-size: .75rem; }

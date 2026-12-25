@@ -97,7 +97,8 @@ public sealed class SafeHttpFetcher(
     IUrlNormalizer urlNormalizer,
     ISsrfAddressValidator ssrfValidator,
     IOptions<AcquisitionOptions> options,
-    ILogger<SafeHttpFetcher> logger) : ISafeHttpFetcher
+    ILogger<SafeHttpFetcher> logger,
+    HostRateLimiter? hostRateLimiter = null) : ISafeHttpFetcher
 {
     public async Task<SafeHttpFetchResult> FetchAsync(
         string url,
@@ -113,13 +114,17 @@ public sealed class SafeHttpFetcher(
         var initialUri = new Uri(currentUrl);
         var allowBearerToken = !string.IsNullOrWhiteSpace(requestOptions.BearerToken);
 
-        using var overallTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        overallTimeoutCts.CancelAfter(settings.HttpRequestTimeout);
-        var token = overallTimeoutCts.Token;
-
         for (var redirectCount = 0; redirectCount <= settings.MaxRedirects; redirectCount++)
         {
             var currentUri = new Uri(currentUrl);
+            if (hostRateLimiter is not null)
+            {
+                await hostRateLimiter.WaitAsync(currentUri.IdnHost, settings.PerHostMinDelay, cancellationToken);
+            }
+
+            using var hopTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            hopTimeoutCts.CancelAfter(settings.HttpRequestTimeout);
+            var token = hopTimeoutCts.Token;
             try
             {
                 await ssrfValidator.ResolveAndValidateHostAsync(currentUri.IdnHost, token);

@@ -1,6 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
 import { CategoryService } from '../../services/category.service';
@@ -28,6 +31,7 @@ export class AdminTools {
   readonly categoriesLoading = signal(true);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  readonly formError = signal<string | null>(null);
   readonly categoryError = signal(false);
   readonly notice = signal<string | null>(null);
   readonly editingId = signal<number | null>(null);
@@ -55,7 +59,40 @@ export class AdminTools {
     categoryId: [null as number | null],
   });
 
+  private readonly searchInput$ = new Subject<string>();
+  private readonly loadRequests$ = new Subject<void>();
+
   constructor() {
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((value) => {
+        this.search.set(value);
+        this.page.set(1);
+        this.load();
+      });
+
+    this.loadRequests$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          this.error.set(null);
+          return this.toolsApi.list(this.query()).pipe(
+            catchError((err: unknown) => {
+              this.error.set(extractAdminApiError(err, 'AI tools could not be loaded.'));
+              this.loading.set(false);
+              return EMPTY;
+            })
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((result) => {
+        this.tools.set(result.items);
+        this.totalCount.set(result.totalCount);
+        this.totalPages.set(result.totalPages);
+        this.loading.set(false);
+      });
+
     this.loadCategories();
     this.loadSources();
     this.load();
@@ -78,23 +115,18 @@ export class AdminTools {
   }
 
   load(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.toolsApi.list(this.query()).subscribe({
-      next: (result) => {
-        this.tools.set(result.items);
-        this.totalCount.set(result.totalCount);
-        this.totalPages.set(result.totalPages);
-        this.loading.set(false);
-      },
-      error: (err: unknown) => { this.error.set(extractAdminApiError(err, 'AI tools could not be loaded.')); this.loading.set(false); },
-    });
+    this.loadRequests$.next();
   }
 
   updateFilter(
     filter: 'search' | 'verificationStatus' | 'approvalStatus' | 'isPublished' | 'acquisitionMethod',
     value: string
   ): void {
+    if (filter === 'search') {
+      this.search.set(value);
+      this.searchInput$.next(value);
+      return;
+    }
     this[filter].set(value);
     this.page.set(1);
     this.load();
@@ -118,13 +150,13 @@ export class AdminTools {
     this.editingId.set(null);
     this.form.reset({ name: '', shortDescription: '', description: '', officialUrl: '', logoUrl: '', categoryId: null });
     this.notice.set(null);
-    this.error.set(null);
+    this.formError.set(null);
     this.formVisible.set(true);
   }
 
   edit(tool: AdminAiTool): void {
     this.notice.set(null);
-    this.error.set(null);
+    this.formError.set(null);
     this.editingId.set(tool.id);
     this.formVisible.set(true);
     this.form.disable();
@@ -137,13 +169,14 @@ export class AdminTools {
         });
         this.form.enable();
       },
-      error: () => { this.error.set('This AI tool could not be loaded for editing.'); this.form.enable(); },
+      error: (err: unknown) => { this.formError.set(extractAdminApiError(err, 'This AI tool could not be loaded for editing.')); this.form.enable(); },
     });
   }
 
   cancelForm(): void {
     this.formVisible.set(false);
     this.editingId.set(null);
+    this.formError.set(null);
     this.form.enable();
   }
 
@@ -159,7 +192,7 @@ export class AdminTools {
       logoUrl: value.logoUrl?.trim() || null, categoryId: value.categoryId,
     };
     this.saving.set(true);
-    this.error.set(null);
+    this.formError.set(null);
     this.notice.set(null);
     const editingId = this.editingId();
     const save = editingId === null ? this.toolsApi.create(request) : this.toolsApi.update(editingId, request);
@@ -173,7 +206,7 @@ export class AdminTools {
       },
       error: (response: unknown) => {
         this.saving.set(false);
-        this.error.set(extractAdminApiError(response, 'Changes could not be saved. Check the fields and try again.'));
+        this.formError.set(extractAdminApiError(response, 'Changes could not be saved. Check the fields and try again.'));
       },
     });
   }

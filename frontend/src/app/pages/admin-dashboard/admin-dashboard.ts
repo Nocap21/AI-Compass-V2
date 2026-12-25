@@ -15,7 +15,6 @@ export class AdminDashboard {
   readonly loading = signal(true);
   readonly accessGranted = signal(false);
   readonly error = signal(false);
-  readonly sections = ['Dashboard', 'AI Tools', 'Categories', 'Review & Approval', 'Publication'];
 
   constructor() {
     this.http.get<{ accessGranted: boolean }>(`${API_BASE_URL}/admin/access`, {

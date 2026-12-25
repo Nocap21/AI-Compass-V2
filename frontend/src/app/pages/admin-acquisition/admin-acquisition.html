@@ -135,7 +135,7 @@
 
     <section class="panel" aria-labelledby="bulk-heading">
       <h2 id="bulk-heading">Submit Bulk URLs</h2>
-      <p class="intro">Enter one public HTTP or HTTPS URL per line. Imported candidates enter the review queue as pending and unpublished.</p>
+      <p class="intro">Enter one public HTTP or HTTPS URL per line (maximum {{ maxBulkUrls }} URLs per batch). Imported candidates enter the review queue as pending and unpublished.</p>
       @if (bulkError()) { <p class="error" role="alert">{{ bulkError() }}</p> }
       <label>
         URLs (one per line)
@@ -259,6 +259,12 @@
           </div>
           <button type="button" class="secondary" (click)="closeJobDetail()">Close</button>
         </div>
+
+        @if (detail.itemsTruncated) {
+          <p class="notice" role="status">
+            Showing the first {{ detail.items.length }} of {{ detail.totalItemCount ?? detail.items.length }} recorded items.
+          </p>
+        }
 
         @if (detail.items.length === 0) {
           <p class="empty">No items recorded for this job yet.</p>

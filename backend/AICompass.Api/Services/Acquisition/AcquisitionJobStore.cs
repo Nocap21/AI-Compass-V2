@@ -15,7 +15,8 @@ public sealed record ClaimedAcquisitionJob(
     AcquisitionTriggerType TriggerType,
     string? PayloadJson,
     int AttemptCount,
-    Guid ClaimId);
+    Guid ClaimId,
+    DateTimeOffset? CreatedAt = null);
 
 public sealed record AcquisitionJobCounters(
     int DiscoveredCount,
@@ -150,7 +151,7 @@ public sealed class AcquisitionJobStore(AICompassDbContext dbContext)
                 [target].[StartedAt] = COALESCE([target].[StartedAt], @Now),
                 [target].[ClaimId] = NEWID()
             OUTPUT inserted.[Id], inserted.[SourceId], inserted.[JobType], inserted.[TriggerType],
-                   inserted.[PayloadJson], inserted.[AttemptCount], inserted.[ClaimId]
+                   inserted.[PayloadJson], inserted.[AttemptCount], inserted.[ClaimId], inserted.[CreatedAt]
             FROM [dbo].[AcquisitionJobs] AS [target]
             INNER JOIN [claimable] ON [target].[Id] = [claimable].[Id];
             """;
@@ -172,8 +173,9 @@ public sealed class AcquisitionJobStore(AICompassDbContext dbContext)
                 var payloadJson = reader.IsDBNull(4) ? null : reader.GetString(4);
                 var attemptCount = reader.GetInt32(5);
                 var claimId = reader.GetGuid(6);
+                var createdAt = reader.GetDateTimeOffset(7);
 
-                jobs.Add(new ClaimedAcquisitionJob(id, sourceId, jobType, triggerType, payloadJson, attemptCount, claimId));
+                jobs.Add(new ClaimedAcquisitionJob(id, sourceId, jobType, triggerType, payloadJson, attemptCount, claimId, createdAt));
             }
         }
 

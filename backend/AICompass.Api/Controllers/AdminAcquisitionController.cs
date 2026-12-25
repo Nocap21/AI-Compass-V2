@@ -79,7 +79,7 @@ public sealed class AdminAcquisitionController(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var dto = ToSourceDto(source);
-        return CreatedAtAction(nameof(GetSources), new { id = source.Id }, dto);
+        return Created($"/api/admin/acquisition/sources/{source.Id}", dto);
     }
 
     [HttpPut("sources/{id:int}")]
@@ -137,36 +137,6 @@ public sealed class AdminAcquisitionController(
         int id,
         CancellationToken cancellationToken)
     {
-        var source = await dbContext.ToolSources
-            .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
-
-        if (source is null)
-        {
-            return NotFound();
-        }
-
-        if (!source.IsActive)
-        {
-            return Conflict(new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Source is inactive",
-                Detail = "Activate the tool source before triggering an acquisition run.",
-            });
-        }
-
-        var jobType = MapSourceTypeToJobType(source.SourceType);
-        if (jobType is null)
-        {
-            return Conflict(new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Unsupported source type",
-                Detail = "This source type is not supported by the automated acquisition pipeline.",
-            });
-        }
-
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
         try
@@ -179,6 +149,39 @@ public sealed class AdminAcquisitionController(
                     Status = StatusCodes.Status409Conflict,
                     Title = "Acquisition job already active",
                     Detail = "An acquisition job for this source is already being triggered. Please retry.",
+                });
+            }
+
+            var source = await dbContext.ToolSources
+                .AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+            if (source is null)
+            {
+                await RollbackSafelyAsync(transaction, CancellationToken.None);
+                return NotFound();
+            }
+
+            if (!source.IsActive)
+            {
+                await RollbackSafelyAsync(transaction, CancellationToken.None);
+                return Conflict(new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "Source is inactive",
+                    Detail = "Activate the tool source before triggering an acquisition run.",
+                });
+            }
+
+            var jobType = MapSourceTypeToJobType(source.SourceType);
+            if (jobType is null)
+            {
+                await RollbackSafelyAsync(transaction, CancellationToken.None);
+                return Conflict(new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "Unsupported source type",
+                    Detail = "This source type is not supported by the automated acquisition pipeline.",
                 });
             }
 
@@ -371,6 +374,10 @@ public sealed class AdminAcquisitionController(
             return NotFound();
         }
 
+        var totalItemCount = await dbContext.AcquisitionJobItems
+            .AsNoTracking()
+            .CountAsync(i => i.AcquisitionJobId == id, cancellationToken);
+
         var items = await dbContext.AcquisitionJobItems
             .AsNoTracking()
             .Where(i => i.AcquisitionJobId == id)
@@ -390,7 +397,7 @@ public sealed class AdminAcquisitionController(
                 i.ProcessedAt))
             .ToListAsync(cancellationToken);
 
-        return Ok(new AdminAcquisitionJobDetailDto(job, items));
+        return Ok(new AdminAcquisitionJobDetailDto(job, items, totalItemCount, totalItemCount > items.Count));
     }
 
     [HttpPost("jobs/{id:guid}/cancel")]

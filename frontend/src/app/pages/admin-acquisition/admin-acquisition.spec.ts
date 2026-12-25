@@ -181,4 +181,39 @@ describe('AdminAcquisition', () => {
     expect(text).toContain('Schedule interval must be between 1 and 525,600 minutes.');
     expect(text).toContain('Configuration JSON must be valid JSON.');
   });
+
+  it('accepts 200 bulk URLs and rejects 201 bulk URLs client-side without an API call', () => {
+    const component = fixture.componentInstance;
+    const urls200 = Array.from({ length: 200 }, (_, i) => `https://tool-${i}.example.test/app`);
+    component.bulkUrlsText.set(urls200.join('\n'));
+    component.submitBulkUrls();
+    expect(api.submitBulkUrls).toHaveBeenCalledTimes(1);
+
+    api.submitBulkUrls.mockClear();
+    const urls201 = Array.from({ length: 201 }, (_, i) => `https://tool-${i}.example.test/app`);
+    component.bulkUrlsText.set(urls201.join('\n'));
+    component.submitBulkUrls();
+    fixture.detectChanges();
+
+    expect(api.submitBulkUrls).not.toHaveBeenCalled();
+    expect(component.bulkError()).toContain('maximum of 200 URLs');
+  });
+
+  it('renders job item truncation notice only when itemsTruncated is true', () => {
+    const component = fixture.componentInstance;
+    component.viewJob(job);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Showing the first');
+
+    api.getJob.mockReturnValueOnce(
+      of({
+        ...detail,
+        totalItemCount: 650,
+        itemsTruncated: true,
+      })
+    );
+    component.viewJob(job);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Showing the first 1 of 650 recorded items.');
+  });
 });

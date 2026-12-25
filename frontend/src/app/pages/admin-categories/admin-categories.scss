@@ -5,14 +5,14 @@
 .admin-nav a, .admin-nav span { padding: .65rem .75rem; border-radius: .6rem; color: #596273; text-decoration: none; }
 .admin-nav .active { background: #eef0f8; color: #344eaa; font-weight: 650; }
 .admin-nav span { opacity: .65; }
-.page-heading, .form-actions, .error { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.page-heading, .form-actions, .error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
 .page-heading h1 { margin: 0; }
 .page-heading p, .form-note, .empty { color: #596273; }
 button { padding: .65rem .9rem; border: 0; border-radius: .6rem; background: #344eaa; color: #fff; cursor: pointer; font: inherit; }
 button:disabled { cursor: not-allowed; opacity: .55; }
 .secondary { border: 1px solid #d7dce6; background: #fff; color: #344eaa; }
 .search { display: grid; max-width: 28rem; gap: .35rem; margin: 1.25rem 0; color: #394253; font-size: .9rem; }
-input, textarea { width: 100%; padding: .65rem; border: 1px solid #cfd5e0; border-radius: .5rem; background: #fff; color: #202938; font: inherit; }
+input, textarea { width: 100%; min-width: 0; padding: .65rem; border: 1px solid #cfd5e0; border-radius: .5rem; background: #fff; color: #202938; font: inherit; }
 .category-form { display: grid; gap: .85rem; margin: 1rem 0; }
 .category-form h2 { margin: 0; }
 .category-form label { display: grid; gap: .35rem; color: #394253; font-size: .9rem; }

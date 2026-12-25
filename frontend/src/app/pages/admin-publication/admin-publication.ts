@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Observable, of, Subject } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminAiToolService } from '../../services/admin-ai-tool.service';
 import { extractAdminApiError } from '../../services/admin-error';
@@ -32,21 +33,51 @@ export class AdminPublication {
   readonly published = computed(() => this.tools().filter(tool => this.isEligible(tool) && tool.isPublished));
   readonly notEligible = computed(() => this.tools().filter(tool => !this.isEligible(tool)));
 
-  constructor() { this.load(); }
+  private readonly searchInput$ = new Subject<string>();
+  private readonly loadRequests$ = new Subject<void>();
 
-  searchFor(value: string): void { this.search.set(value); this.load(); }
+  constructor() {
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((value) => {
+        this.search.set(value);
+        this.load();
+      });
+
+    this.loadRequests$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          this.error.set(null);
+          const query: AdminToolQuery = {
+            page: 1, pageSize: 100, search: this.search(), verificationStatus: '',
+            approvalStatus: '', isPublished: '',
+          };
+          return this.allPages(query).pipe(
+            catchError((err: unknown) => {
+              this.error.set(extractAdminApiError(err, 'Publication records could not be loaded.'));
+              this.loading.set(false);
+              return EMPTY;
+            })
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((tools) => {
+        this.tools.set(tools);
+        this.loading.set(false);
+      });
+
+    this.load();
+  }
+
+  searchFor(value: string): void {
+    this.search.set(value);
+    this.searchInput$.next(value);
+  }
 
   load(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    const query: AdminToolQuery = {
-      page: 1, pageSize: 100, search: this.search(), verificationStatus: '',
-      approvalStatus: '', isPublished: '',
-    };
-    this.allPages(query).subscribe({
-      next: (tools) => { this.tools.set(tools); this.loading.set(false); },
-      error: (err: unknown) => { this.error.set(extractAdminApiError(err, 'Publication records could not be loaded.')); this.loading.set(false); },
-    });
+    this.loadRequests$.next();
   }
 
   requestPublish(tool: AdminAiTool): void {

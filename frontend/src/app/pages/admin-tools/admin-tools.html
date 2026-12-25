@@ -19,6 +19,7 @@
     @if (formVisible()) {
       <form class="tool-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <h2>{{ editingId() === null ? 'Create AI Tool' : 'Edit AI Tool' }}</h2>
+        @if (formError()) { <p class="error" role="alert">{{ formError() }}</p> }
         <label>Name<input formControlName="name" maxlength="200" required>@if (form.controls.name.touched && form.controls.name.invalid) { <small>Name is required and must include a non-space character (200 characters max).</small> }</label>
         <label>Short description<textarea formControlName="shortDescription" maxlength="500" required></textarea>@if (form.controls.shortDescription.touched && form.controls.shortDescription.invalid) { <small>Short description is required and must include a non-space character (500 characters max).</small> }</label>
         <label>Description<textarea formControlName="description" maxlength="4000"></textarea></label>

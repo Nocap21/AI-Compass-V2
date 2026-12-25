@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import type { AdminAiTool } from '../../models/admin-ai-tool';
 import { AdminAcquisitionService } from '../../services/admin-acquisition.service';
 import { CategoryService } from '../../services/category.service';
@@ -35,10 +36,24 @@ describe('AdminTools', () => {
     fixture.detectChanges();
   });
 
-  it('renders lifecycle states and reloads using search and status filters', () => {
+  it('renders lifecycle states and reloads using debounced search and status filters', () => {
     expect(fixture.nativeElement.textContent).toContain('Voice Helper');
     expect(fixture.nativeElement.textContent).toContain('Pending');
-    fixture.componentInstance.updateFilter('search', 'voice');
+
+    vi.useFakeTimers();
+    try {
+      const initialCalls = api.list.mock.calls.length;
+      fixture.componentInstance.updateFilter('search', 'v');
+      fixture.componentInstance.updateFilter('search', 'vo');
+      fixture.componentInstance.updateFilter('search', 'voice');
+      expect(api.list.mock.calls.length).toBe(initialCalls);
+
+      vi.advanceTimersByTime(300);
+      expect(api.list.mock.calls.length).toBe(initialCalls + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+
     fixture.componentInstance.updateFilter('isPublished', 'false');
     fixture.componentInstance.updateFilter('acquisitionMethod', 'AutomatedDiscovery');
     expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -46,6 +61,24 @@ describe('AdminTools', () => {
       isPublished: 'false',
       acquisitionMethod: 'AutomatedDiscovery',
     }));
+  });
+
+  it('ignores stale in-flight list responses when a newer request completes first', () => {
+    const first = new Subject<{ items: AdminAiTool[]; page: number; pageSize: number; totalCount: number; totalPages: number }>();
+    const second = new Subject<{ items: AdminAiTool[]; page: number; pageSize: number; totalCount: number; totalPages: number }>();
+    api.list.mockReturnValueOnce(first).mockReturnValueOnce(second);
+
+    fixture.componentInstance.updateFilter('isPublished', 'true');
+    fixture.componentInstance.updateFilter('isPublished', 'false');
+
+    const newerTool = { ...tool, id: 99, name: 'Newer Tool' };
+    second.next({ items: [newerTool], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 });
+    second.complete();
+
+    first.next({ items: [{ ...tool, id: 100, name: 'Stale Tool' }], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 });
+    first.complete();
+
+    expect(fixture.componentInstance.tools().map((t) => t.name)).toEqual(['Newer Tool']);
   });
 
   it('validates create input, submits metadata, and loads existing values for edit', () => {
@@ -72,5 +105,28 @@ describe('AdminTools', () => {
     api.list.mockReturnValueOnce(throwError(() => new Error('offline')));
     fixture.componentInstance.load();
     expect(fixture.componentInstance.error()).toContain('could not be loaded');
+  });
+
+  it('displays 409 form submission errors near the form without triggering list-level error', () => {
+    api.create.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Official URL already exists.' } }))
+    );
+    const component = fixture.componentInstance;
+    component.startCreate();
+    component.form.setValue({
+      name: 'Duplicate Tool',
+      shortDescription: 'Desc',
+      description: '',
+      officialUrl: 'https://dup.example',
+      logoUrl: '',
+      categoryId: 2,
+    });
+    component.submit();
+    fixture.detectChanges();
+
+    expect(component.saving()).toBe(false);
+    expect(component.formError()).toBe('Official URL already exists.');
+    expect(component.error()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.tool-form .error')?.textContent).toContain('Official URL already exists.');
   });
 });

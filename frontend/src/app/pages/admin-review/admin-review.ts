@@ -1,7 +1,10 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import type { AdminAcquisitionSource } from '../../models/admin-acquisition';
 import type {
@@ -76,7 +79,40 @@ export class AdminReview {
     categoryId: [null as number | null],
   });
 
+  private readonly searchInput$ = new Subject<string>();
+  private readonly loadRequests$ = new Subject<void>();
+
   constructor() {
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((value) => {
+        this.search.set(value);
+        this.page.set(1);
+        this.load();
+      });
+
+    this.loadRequests$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          this.error.set(null);
+          return this.api.list(this.buildQuery()).pipe(
+            catchError((err: unknown) => {
+              this.error.set(extractAdminApiError(err, 'The review queue could not be loaded.'));
+              this.loading.set(false);
+              return EMPTY;
+            })
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((result) => {
+        this.tools.set(result.items);
+        this.totalCount.set(result.totalCount);
+        this.totalPages.set(result.totalPages);
+        this.loading.set(false);
+      });
+
     this.loadFilterLookups();
     const initialToolId = Number(this.route.snapshot.queryParamMap.get('toolId'));
     if (Number.isInteger(initialToolId) && initialToolId > 0) {
@@ -100,26 +136,18 @@ export class AdminReview {
   }
 
   load(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.api.list(this.buildQuery()).subscribe({
-      next: (result) => {
-        this.tools.set(result.items);
-        this.totalCount.set(result.totalCount);
-        this.totalPages.set(result.totalPages);
-        this.loading.set(false);
-      },
-      error: (err: unknown) => {
-        this.error.set(extractAdminApiError(err, 'The review queue could not be loaded.'));
-        this.loading.set(false);
-      },
-    });
+    this.loadRequests$.next();
   }
 
   updateTextFilter(
     filter: 'search' | 'verificationStatus' | 'approvalStatus' | 'isPublished' | 'acquisitionMethod',
     value: string
   ): void {
+    if (filter === 'search') {
+      this.search.set(value);
+      this.searchInput$.next(value);
+      return;
+    }
     this[filter].set(value);
     this.page.set(1);
     this.load();

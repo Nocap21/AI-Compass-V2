@@ -8,4 +8,4 @@
 .admin-content h1 { margin-top: 0; }
 .status { color: #24613e; }
 .error { color: #a12828; }
-@media (max-width: 650px) { .admin-shell { grid-template-columns: 1fr; width: min(100% - 1.5rem, 1180px); } .admin-nav nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .admin-shell { grid-template-columns: 1fr; width: min(100% - 1.5rem, 1180px); } .admin-nav nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

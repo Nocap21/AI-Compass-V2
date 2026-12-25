@@ -75,9 +75,21 @@ describe('AdminPublication', () => {
     expect(fixture.componentInstance.notice()).toContain('removed from public discovery');
   });
 
-  it('supports search and reports loading, empty, and failed-action states', () => {
-    fixture.componentInstance.searchFor('voice');
-    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'voice' }));
+  it('supports debounced search and reports loading, empty, and failed-action states', () => {
+    vi.useFakeTimers();
+    try {
+      const initialCalls = api.list.mock.calls.length;
+      fixture.componentInstance.searchFor('v');
+      fixture.componentInstance.searchFor('vo');
+      fixture.componentInstance.searchFor('voice');
+      expect(api.list.mock.calls.length).toBe(initialCalls);
+
+      vi.advanceTimersByTime(300);
+      expect(api.list.mock.calls.length).toBe(initialCalls + 1);
+      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'voice' }));
+    } finally {
+      vi.useRealTimers();
+    }
     const loading = new Subject<PagedResponse<AdminAiTool>>();
     api.list.mockReturnValueOnce(loading);
     fixture.componentInstance.load();

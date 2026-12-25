@@ -25,12 +25,25 @@ describe('AdminCategories', () => {
     fixture.detectChanges();
   });
 
-  it('renders all category metadata and searches by name', () => {
+  it('renders all category metadata and debounces search by name', () => {
     expect(fixture.nativeElement.textContent).toContain('writing');
     expect(fixture.nativeElement.textContent).toContain('Writing tools');
     expect(fixture.nativeElement.textContent).toContain('3');
-    fixture.componentInstance.searchFor('writ');
-    expect(api.list).toHaveBeenLastCalledWith('writ');
+
+    vi.useFakeTimers();
+    try {
+      const initialCalls = api.list.mock.calls.length;
+      fixture.componentInstance.searchFor('w');
+      fixture.componentInstance.searchFor('wr');
+      fixture.componentInstance.searchFor('writ');
+      expect(api.list.mock.calls.length).toBe(initialCalls);
+
+      vi.advanceTimersByTime(300);
+      expect(api.list.mock.calls.length).toBe(initialCalls + 1);
+      expect(api.list).toHaveBeenLastCalledWith('writ');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('validates creation, saves edits, and provides no deletion control', () => {

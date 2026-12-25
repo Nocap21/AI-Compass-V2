@@ -16,7 +16,6 @@ public sealed class AcquisitionPipelineService(
     ISafeHttpFetcher httpFetcher,
     IUrlNormalizer urlNormalizer,
     IHtmlMetadataExtractor metadataExtractor,
-    HostRateLimiter hostRateLimiter,
     IOptions<AcquisitionOptions> options,
     TimeProvider timeProvider,
     ILogger<AcquisitionPipelineService> logger)
@@ -108,7 +107,7 @@ public sealed class AcquisitionPipelineService(
 
                 if (failedRows > 0)
                 {
-                    await UpdateSourceHealthAsync(dbContext, claimedJob.SourceId, now, succeeded: false, errorSummary, cancellationToken);
+                    await UpdateSourceHealthAsync(dbContext, claimedJob, now, succeeded: false, errorSummary, cancellationToken);
                 }
                 return;
             }
@@ -244,7 +243,7 @@ public sealed class AcquisitionPipelineService(
 
             if (completedRows > 0 && !cancelled)
             {
-                await UpdateSourceHealthAsync(dbContext, claimedJob.SourceId, completedAt, succeeded: true, null, cancellationToken);
+                await UpdateSourceHealthAsync(dbContext, claimedJob, completedAt, succeeded: true, null, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -379,9 +378,6 @@ public sealed class AcquisitionPipelineService(
                 return (CreateItem(jobId, rawUrl, null, seed.ExternalReferenceId, AcquisitionItemOutcome.ValidationFailed,
                     null, null, urlError ?? "INVALID_URL", "URL is not a valid public HTTP/HTTPS address.", now), false, false, false);
             }
-
-            var host = new Uri(normalizedSeedUrl).IdnHost;
-            await hostRateLimiter.WaitAsync(host, settings.PerHostMinDelay, cancellationToken);
 
             var fetchResult = await httpFetcher.FetchAsync(
                 normalizedSeedUrl,
@@ -603,7 +599,7 @@ public sealed class AcquisitionPipelineService(
                 cancellationToken);
             if (failedRows > 0)
             {
-                await UpdateSourceHealthAsync(dbContext, claimedJob.SourceId, now, succeeded: false, errorSummary, cancellationToken);
+                await UpdateSourceHealthAsync(dbContext, claimedJob, now, succeeded: false, errorSummary, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -658,33 +654,85 @@ public sealed class AcquisitionPipelineService(
 
     private static async Task UpdateSourceHealthAsync(
         AICompassDbContext dbContext,
-        int? sourceId,
+        ClaimedAcquisitionJob claimedJob,
         DateTimeOffset now,
         bool succeeded,
         string? errorSummary,
         CancellationToken cancellationToken)
     {
-        if (!sourceId.HasValue) return;
+        if (!claimedJob.SourceId.HasValue) return;
+        var sourceId = claimedJob.SourceId.Value;
 
         if (succeeded)
         {
             await dbContext.ToolSources
-                .Where(s => s.Id == sourceId.Value)
+                .Where(s => s.Id == sourceId)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(s => s.LastCheckedAt, now)
                     .SetProperty(s => s.LastSuccessAt, now)
                     .SetProperty(s => s.ConsecutiveFailures, 0)
                     .SetProperty(s => s.LastErrorSummary, (string?)null), cancellationToken);
+            return;
         }
-        else
+
+        await dbContext.ToolSources
+            .Where(s => s.Id == sourceId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.LastCheckedAt, now)
+                .SetProperty(s => s.ConsecutiveFailures, s => s.ConsecutiveFailures + 1)
+                .SetProperty(s => s.LastErrorSummary, errorSummary), cancellationToken);
+
+        if (claimedJob.TriggerType != AcquisitionTriggerType.Scheduled || !claimedJob.CreatedAt.HasValue)
         {
-            await dbContext.ToolSources
-                .Where(s => s.Id == sourceId.Value)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(s => s.LastCheckedAt, now)
-                    .SetProperty(s => s.ConsecutiveFailures, s => s.ConsecutiveFailures + 1)
-                    .SetProperty(s => s.LastErrorSummary, errorSummary), cancellationToken);
+            return;
         }
+
+        var snapshot = await dbContext.ToolSources
+            .AsNoTracking()
+            .Where(s => s.Id == sourceId)
+            .Select(s => new
+            {
+                s.IsActive,
+                s.IsScheduled,
+                s.ScheduleIntervalMinutes,
+                s.NextRunAt,
+                s.ConsecutiveFailures,
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (snapshot is not { IsActive: true, IsScheduled: true, ScheduleIntervalMinutes: > 0, NextRunAt: not null })
+        {
+            return;
+        }
+
+        var expectedInitialNextRunAt = claimedJob.CreatedAt.Value.AddMinutes(snapshot.ScheduleIntervalMinutes.Value);
+        if (snapshot.NextRunAt.Value != expectedInitialNextRunAt)
+        {
+            // An administrator updated scheduling after this job was materialized; do not overwrite NextRunAt.
+            return;
+        }
+
+        var backoffDelay = GetScheduledFailureBackoff(snapshot.ScheduleIntervalMinutes.Value, snapshot.ConsecutiveFailures);
+        var backedOffNextRunAt = now + backoffDelay;
+
+        await dbContext.ToolSources
+            .Where(s => s.Id == sourceId
+                && s.IsActive
+                && s.IsScheduled
+                && s.ScheduleIntervalMinutes == snapshot.ScheduleIntervalMinutes
+                && s.NextRunAt == snapshot.NextRunAt)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.NextRunAt, backedOffNextRunAt), cancellationToken);
+    }
+
+    private static TimeSpan GetScheduledFailureBackoff(int scheduleIntervalMinutes, int consecutiveFailures)
+    {
+        var baseDelay = TimeSpan.FromMinutes(scheduleIntervalMinutes);
+        var maxCap = TimeSpan.FromTicks(Math.Max(TimeSpan.FromHours(24).Ticks, baseDelay.Ticks));
+        var multiplier = Math.Pow(2, Math.Clamp(consecutiveFailures - 1, 0, 30));
+        var scaledTicks = baseDelay.Ticks * multiplier;
+        var boundedTicks = scaledTicks >= maxCap.Ticks ? maxCap.Ticks : (long)scaledTicks;
+        return TimeSpan.FromTicks(Math.Max(baseDelay.Ticks, boundedTicks));
     }
 
     private static TimeSpan GetRetryDelay(AcquisitionOptions settings, int attemptCount)

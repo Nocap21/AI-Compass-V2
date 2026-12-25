@@ -104,4 +104,6 @@ public sealed record AdminAcquisitionJobItemDto(
 
 public sealed record AdminAcquisitionJobDetailDto(
     AdminAcquisitionJobDto Job,
-    IReadOnlyList<AdminAcquisitionJobItemDto> Items);
+    IReadOnlyList<AdminAcquisitionJobItemDto> Items,
+    int TotalItemCount = 0,
+    bool ItemsTruncated = false);

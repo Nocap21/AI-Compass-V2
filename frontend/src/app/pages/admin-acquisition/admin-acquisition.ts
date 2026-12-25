@@ -35,6 +35,7 @@ export class AdminAcquisition {
   readonly bulkUrlsText = signal('');
   readonly bulkSubmitting = signal(false);
   readonly bulkError = signal<string | null>(null);
+  readonly maxBulkUrls = 200;
 
   readonly jobs = signal<AdminAcquisitionJob[]>([]);
   readonly jobsLoading = signal(false);
@@ -237,6 +238,11 @@ export class AdminAcquisition {
 
     if (urls.length === 0) {
       this.bulkError.set('Enter at least one HTTP or HTTPS URL.');
+      return;
+    }
+
+    if (urls.length > this.maxBulkUrls) {
+      this.bulkError.set(`A maximum of ${this.maxBulkUrls} URLs can be submitted per batch (currently ${urls.length}).`);
       return;
     }
 

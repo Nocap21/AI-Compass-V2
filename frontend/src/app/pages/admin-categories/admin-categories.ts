@@ -1,5 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { AdminNav } from '../../layout/admin-nav/admin-nav';
 import { AdminCategoryService } from '../../services/admin-category.service';
 import { extractAdminApiError } from '../../services/admin-error';
@@ -27,18 +30,48 @@ export class AdminCategories {
     description: ['', Validators.maxLength(2000)],
   });
 
-  constructor() { this.load(); }
+  private readonly searchInput$ = new Subject<string>();
+  private readonly loadRequests$ = new Subject<void>();
 
-  load(): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.api.list(this.search()).subscribe({
-      next: (categories) => { this.categories.set(categories); this.loading.set(false); },
-      error: (err: unknown) => { this.error.set(extractAdminApiError(err, 'Categories could not be loaded.')); this.loading.set(false); },
-    });
+  constructor() {
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((value) => {
+        this.search.set(value);
+        this.load();
+      });
+
+    this.loadRequests$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          this.error.set(null);
+          return this.api.list(this.search()).pipe(
+            catchError((err: unknown) => {
+              this.error.set(extractAdminApiError(err, 'Categories could not be loaded.'));
+              this.loading.set(false);
+              return EMPTY;
+            })
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((categories) => {
+        this.categories.set(categories);
+        this.loading.set(false);
+      });
+
+    this.load();
   }
 
-  searchFor(value: string): void { this.search.set(value); this.load(); }
+  load(): void {
+    this.loadRequests$.next();
+  }
+
+  searchFor(value: string): void {
+    this.search.set(value);
+    this.searchInput$.next(value);
+  }
 
   startCreate(): void {
     this.editingId.set(null);

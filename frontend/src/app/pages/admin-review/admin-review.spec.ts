@@ -142,4 +142,25 @@ describe('AdminReview', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
   });
+
+  it('debounces search input and cleans up subscriptions on destroy', () => {
+    vi.useFakeTimers();
+    try {
+      const initialCalls = api['list'].mock.calls.length;
+      fixture.componentInstance.updateTextFilter('search', 'a');
+      fixture.componentInstance.updateTextFilter('search', 'ai');
+      expect(api['list'].mock.calls.length).toBe(initialCalls);
+
+      vi.advanceTimersByTime(300);
+      expect(api['list'].mock.calls.length).toBe(initialCalls + 1);
+      expect(api['list']).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'ai', page: 1 }));
+
+      fixture.componentInstance.updateTextFilter('search', 'after-destroy');
+      fixture.destroy();
+      vi.advanceTimersByTime(300);
+      expect(api['list'].mock.calls.length).toBe(initialCalls + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
